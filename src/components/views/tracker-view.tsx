@@ -16,7 +16,7 @@ interface Summary {
   sessions: number;
   visitors: number;
   byName: { name: string; count: number }[];
-  storage: "memory" | "supabase";
+  storage: "memory" | "turso";
 }
 
 export function TrackerView() {
@@ -122,9 +122,9 @@ signalflow.track("${t.funnel[2]?.event ?? "lead_submitted"}", { plan: "pro" });
             <p className="mt-4 text-xs text-muted-foreground">
               Storage:{" "}
               <span className="font-mono text-foreground">
-                {summary?.storage === "supabase" ? "Supabase (events table)" : "in-memory buffer"}
+                {summary?.storage === "turso" ? "Turso (events table)" : "in-memory buffer"}
               </span>
-              {summary?.storage !== "supabase" && " · set SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY to persist."}
+              {summary?.storage !== "turso" && " · set TURSO_DATABASE_URL and TURSO_AUTH_TOKEN to persist."}
             </p>
             {!!summary?.byName.length && (
               <ul className="mt-4 space-y-1.5 border-t pt-4">

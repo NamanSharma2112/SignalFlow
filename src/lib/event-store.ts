@@ -1,11 +1,14 @@
 /**
  * Event storage for the website tracker.
  *
- * - With SUPABASE_URL + SUPABASE_SERVICE_ROLE_KEY set, events are inserted
- *   into the `events` table (see supabase/schema.sql) via the REST API.
- * - Always mirrored into an in-memory ring buffer so the live feed works
- *   in local development and on a single serverless instance.
+ * - With TURSO_DATABASE_URL (+ TURSO_AUTH_TOKEN for a remote database) set,
+ *   events are stored in an `events` table in Turso / libSQL. The table is
+ *   created on first use. A `file:` URL works for local development.
+ * - Without it, events live in an in-memory ring buffer. That is fine for
+ *   local development, but on serverless hosting each instance has its own
+ *   memory, so the live feed only sees the events its own instance received.
  */
+import { createClient, type Client } from "@libsql/client";
 
 export interface TrackedEvent {
   id: string;
@@ -74,67 +77,136 @@ export function normalise(raw: unknown, country: string): TrackedEvent | null {
   };
 }
 
-export async function storeEvent(e: TrackedEvent) {
-  buffer.push(e);
-  if (buffer.length > MAX) buffer.splice(0, buffer.length - MAX);
+const hasDb = () => !!process.env.TURSO_DATABASE_URL;
 
-  const url = process.env.SUPABASE_URL;
-  const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
-  if (!url || !key) return;
+const dbg = globalThis as unknown as { __sfDb?: { client: Client; ready: Promise<unknown> } };
+
+/** One client per server instance; the table is created before first use. */
+function db() {
+  if (!dbg.__sfDb) {
+    const client = createClient({ url: process.env.TURSO_DATABASE_URL!, authToken: process.env.TURSO_AUTH_TOKEN });
+    const ready = client.batch(
+      [
+        `create table if not exists events (
+          id text primary key,
+          site text not null,
+          name text not null,
+          visitor text not null,
+          session text not null,
+          path text not null,
+          title text not null,
+          referrer text not null,
+          utm text not null,
+          screen text not null,
+          lang text not null,
+          country text not null,
+          props text not null,
+          ts integer not null,
+          received_at integer not null
+        )`,
+        "create index if not exists events_site_received on events (site, received_at desc)",
+        "create index if not exists events_received on events (received_at desc)",
+      ],
+      "write",
+    );
+    // A failed setup must be retried on the next request, not cached forever.
+    ready.catch(() => delete dbg.__sfDb);
+    dbg.__sfDb = { client, ready };
+  }
+  return dbg.__sfDb;
+}
+
+export async function storeEvent(e: TrackedEvent) {
+  if (!hasDb()) {
+    buffer.push(e);
+    if (buffer.length > MAX) buffer.splice(0, buffer.length - MAX);
+    return;
+  }
   try {
-    await fetch(`${url}/rest/v1/events`, {
-      method: "POST",
-      headers: {
-        apikey: key,
-        Authorization: `Bearer ${key}`,
-        "Content-Type": "application/json",
-        Prefer: "return=minimal",
-      },
-      body: JSON.stringify({
-        site: e.site,
-        name: e.name,
-        visitor_id: e.visitor,
-        session_id: e.session,
-        path: e.path,
-        title: e.title,
-        referrer: e.referrer,
-        utm_source: e.utm.source ?? null,
-        utm_medium: e.utm.medium ?? null,
-        utm_campaign: e.utm.campaign ?? null,
-        utm_content: e.utm.content ?? null,
-        utm_term: e.utm.term ?? null,
-        device: e.screen,
-        country: e.country || null,
-        props: e.props,
-        occurred_at: new Date(e.ts).toISOString(),
-      }),
+    const { client, ready } = db();
+    await ready;
+    await client.execute({
+      sql: "insert into events (id, site, name, visitor, session, path, title, referrer, utm, screen, lang, country, props, ts, received_at) values (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+      args: [e.id, e.site, e.name, e.visitor, e.session, e.path, e.title, e.referrer, JSON.stringify(e.utm), e.screen, e.lang, e.country, JSON.stringify(e.props), e.ts, e.receivedAt],
     });
   } catch {
-    // Never fail collection because the warehouse is down.
+    // Never fail collection because the database is down; keep it in memory instead.
+    buffer.push(e);
+    if (buffer.length > MAX) buffer.splice(0, buffer.length - MAX);
   }
 }
 
-export function recentEvents(since = 0, site?: string) {
-  return buffer
-    .filter((e) => e.receivedAt > since && (!site || e.site === site))
-    .slice(-100)
-    .reverse();
+export async function recentEvents(since = 0, site?: string): Promise<TrackedEvent[]> {
+  const mem = () =>
+    buffer
+      .filter((e) => e.receivedAt > since && (!site || e.site === site))
+      .slice(-100)
+      .reverse();
+  if (!hasDb()) return mem();
+  try {
+    const { client, ready } = db();
+    await ready;
+    const rs = await client.execute({
+      sql: `select * from events where received_at > ? ${site ? "and site = ?" : ""} order by received_at desc limit 100`,
+      args: site ? [since, site] : [since],
+    });
+    return rs.rows.map((r) => ({
+      id: String(r.id),
+      site: String(r.site),
+      name: String(r.name),
+      visitor: String(r.visitor),
+      session: String(r.session),
+      path: String(r.path),
+      title: String(r.title),
+      referrer: String(r.referrer),
+      utm: JSON.parse(String(r.utm)),
+      screen: String(r.screen),
+      lang: String(r.lang),
+      country: String(r.country),
+      props: JSON.parse(String(r.props)),
+      ts: Number(r.ts),
+      receivedAt: Number(r.received_at),
+    }));
+  } catch {
+    return mem();
+  }
 }
 
-export function eventSummary() {
-  const byName = new Map<string, number>();
-  const sessions = new Set<string>();
-  const visitors = new Set<string>();
-  for (const e of buffer) {
-    byName.set(e.name, (byName.get(e.name) ?? 0) + 1);
-    sessions.add(e.session);
-    visitors.add(e.visitor);
-  }
-  return {
-    total: buffer.length,
-    sessions: sessions.size,
-    visitors: visitors.size,
-    byName: [...byName.entries()].sort((a, b) => b[1] - a[1]).map(([name, count]) => ({ name, count })),
-    storage: process.env.SUPABASE_URL ? "supabase" : "memory",
+export async function eventSummary() {
+  const fromMemory = () => {
+    const byName = new Map<string, number>();
+    const sessions = new Set<string>();
+    const visitors = new Set<string>();
+    for (const e of buffer) {
+      byName.set(e.name, (byName.get(e.name) ?? 0) + 1);
+      sessions.add(e.session);
+      visitors.add(e.visitor);
+    }
+    return {
+      total: buffer.length,
+      sessions: sessions.size,
+      visitors: visitors.size,
+      byName: [...byName.entries()].sort((a, b) => b[1] - a[1]).map(([name, count]) => ({ name, count })),
+      storage: "memory" as "memory" | "turso",
+    };
   };
+  if (!hasDb()) return fromMemory();
+  try {
+    const { client, ready } = db();
+    await ready;
+    const [totals, names] = await Promise.all([
+      client.execute("select count(*) as total, count(distinct session) as sessions, count(distinct visitor) as visitors from events"),
+      client.execute("select name, count(*) as count from events group by name order by count desc limit 20"),
+    ]);
+    const t = totals.rows[0];
+    return {
+      total: Number(t.total),
+      sessions: Number(t.sessions),
+      visitors: Number(t.visitors),
+      byName: names.rows.map((r) => ({ name: String(r.name), count: Number(r.count) })),
+      storage: "turso" as "memory" | "turso",
+    };
+  } catch {
+    return fromMemory();
+  }
 }

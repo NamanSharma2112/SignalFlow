@@ -49,7 +49,7 @@ The tracker captures pageviews (including SPA navigations), UTM parameters, refe
 - **Next.js 16** (App Router, Cache Components), **TypeScript**, **Tailwind v4**, **shadcn/ui** (Radix)
 - **Bklit UI** charts via the shadcn registry (`@bklit/*`): area, bar, funnel, Sankey, ring, sparkline, heatmap, live line
 - **Motion** for React, guided by the animations.dev skills. See [docs/motion-brief.md](docs/motion-brief.md)
-- **Supabase / Postgres**, optional: [`supabase/schema.sql`](supabase/schema.sql)
+- **Turso (libSQL)**, optional: event storage for the tracker
 - Deploy target: **Vercel** (the collector reads `x-vercel-ip-country`)
 
 ## Run it
@@ -62,13 +62,13 @@ npm install
 npm run dev
 ```
 
-To persist events, run `supabase/schema.sql` in your project and copy `.env.example` to `.env.local` with `SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY`. Without them, events are kept in an in-memory buffer.
+To persist events, create a free [Turso](https://turso.tech) database and copy `.env.example` to `.env.local` with `TURSO_DATABASE_URL` and `TURSO_AUTH_TOKEN` (a `file:local.db` URL works with no token). The `events` table is created on first use. Without them, events stay in an in-memory buffer, which on serverless hosting is per-instance, so set them for any deployment.
 
 ## Project layout
 
 ```
 src/app/(app)/*            module routes (overview, funnels, social, campaigns, experiments, insights, tracker)
-src/app/api/collect        event collector (CORS, validation, Supabase insert)
+src/app/api/collect        event collector (CORS, validation, Turso insert)
 src/app/api/events         recent events + summary for live feeds
 src/components/views       one view per module
 src/components/landing     landing page sections, blueprint composer
@@ -88,7 +88,7 @@ public/sf.js               tracker SDK
 - [x] Week 2: dashboard, onboarding, website tracker
 - [x] Week 3: funnel analytics, campaign tracking, social CSV imports
 - [x] Week 4 (in part): experiments and recommendations. Still to do: two documented growth experiments and the case study
-- [ ] Read dashboards from Supabase (`daily_event_counts`) when real data exists
+- [ ] Read dashboards from stored events when real data exists
 - [ ] Auth and multi-workspace
 - [ ] Drag-and-drop dashboard widgets, custom date-range picker
 - [ ] Social platform APIs; AI explanations on top of the rule engine

@@ -1,6 +1,5 @@
--- SignalFlow event warehouse (Supabase / Postgres).
--- The collector (src/app/api/collect) inserts here when SUPABASE_URL and
--- SUPABASE_SERVICE_ROLE_KEY are set. Without them it uses an in-memory buffer.
+-- Reference schema for a future Postgres warehouse (dashboards, experiments, campaigns).
+-- Not used today: the tracker stores events in Turso (see src/lib/event-store.ts).
 
 create table if not exists public.events (
   id            bigint generated always as identity primary key,
