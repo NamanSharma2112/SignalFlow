@@ -1,0 +1,28 @@
+import {
+  Activity,
+  FlaskConical,
+  Filter,
+  Lightbulb,
+  LayoutDashboard,
+  Megaphone,
+  Radio,
+  type LucideIcon,
+} from "lucide-react";
+
+export interface NavItem {
+  href: string;
+  label: string;
+  icon: LucideIcon;
+  shortcut: string;
+  description: string;
+}
+
+export const NAV: NavItem[] = [
+  { href: "/overview", label: "Growth overview", icon: LayoutDashboard, shortcut: "G O", description: "How is my business growing?" },
+  { href: "/funnels", label: "Funnel explorer", icon: Filter, shortcut: "G F", description: "Where do people drop off?" },
+  { href: "/social", label: "Social intelligence", icon: Radio, shortcut: "G S", description: "Which content grows my audience?" },
+  { href: "/campaigns", label: "Campaigns", icon: Megaphone, shortcut: "G C", description: "Which channels bring results, not just clicks?" },
+  { href: "/experiments", label: "Experiment studio", icon: FlaskConical, shortcut: "G E", description: "What should we test next?" },
+  { href: "/insights", label: "Recommendations", icon: Lightbulb, shortcut: "G R", description: "What should I do next?" },
+  { href: "/tracker", label: "Website tracker", icon: Activity, shortcut: "G T", description: "Collect real events from your site." },
+];

@@ -1,0 +1,87 @@
+# SignalFlow — Growth Intelligence Studio
+
+**Understand your audience. Find growth opportunities. Run better experiments.**
+
+SignalFlow connects three disciplines in one workspace:
+
+1. **Growth marketing**: acquisition, conversion, retention.
+2. **Product analytics**: what people actually do, step by step.
+3. **Design engineering**: an interactive, editorial interface for analysing and improving performance.
+
+![Overview](docs/screenshots/overview.png)
+
+## Modules
+
+| Module | Answers | Highlights |
+| --- | --- | --- |
+| **Growth overview** | How is my business growing? | KPI cards with sparklines and period deltas, current vs. previous trend, channel ring, live activity, 26-week calendar heatmap |
+| **Funnel explorer** | Where do people drop off? | Three funnel templates, clickable stages, drop-off by channel and device, step conversion over time, "test a fix" in one click |
+| **Social intelligence** | Which content grows my audience? | Follower growth by platform, engagement vs. profile-visit rate by format, top content, **CSV import** |
+| **Campaigns** | Which channels bring results, not just clicks? | Clicks-vs-results bars, attribution Sankey (channel → landing page → outcome), UTM link builder |
+| **Experiment studio** | What should we test next? | Hypothesis-first experiments, two-proportion z-test, 95% CI, sample-size guard ("needs more data" vs. "inconclusive" vs. "significant"), learnings log |
+| **Recommendations** | What should I do next? | Transparent rule-based insights with evidence; each can become an experiment |
+| **Website tracker** | Is real data flowing? | 2 KB cookie-free SDK, install snippet, live events chart, collector status |
+
+Onboarding asks what you're growing: **Business**, **Website / E-commerce** or **Creator**. All three share one analytics engine but get different KPIs, vocabulary and funnels. See [docs/funnel-maps.md](docs/funnel-maps.md).
+
+## Real data vs. sample data
+
+- Dashboards start on **deterministic, clearly labelled sample data** (seeded, so numbers are stable between visits).
+- The **tracker** (`public/sf.js`) sends real events to `/api/collect`. They appear tagged **LIVE** in the activity feeds and on `/tracker`. SignalFlow tracks itself, so browsing the app produces real events.
+- **Social CSV imports** are tagged **Imported**.
+
+```html
+<script src="https://YOUR-SIGNALFLOW/sf.js" data-site="my-site" defer></script>
+<script>
+  signalflow.track("lead_submitted", { plan: "pro" });
+</script>
+<button data-sf-event="added_to_cart" data-sf-prop-sku="A12">Add to cart</button>
+```
+
+The tracker captures pageviews (including SPA navigations), UTM parameters, referrer and device class. It respects Do Not Track and has an opt-out (`signalflow.optOut()`).
+
+## Stack
+
+- **Next.js 16** (App Router, Cache Components), **TypeScript**, **Tailwind v4**, **shadcn/ui** (Radix)
+- **Bklit UI** charts via the shadcn registry (`@bklit/*`): area, bar, funnel, Sankey, ring, sparkline, heatmap, live line
+- **Motion** for React, guided by the animations.dev skills. See [docs/motion-brief.md](docs/motion-brief.md)
+- **Supabase / Postgres**, optional: [`supabase/schema.sql`](supabase/schema.sql)
+- Deploy target: **Vercel** (the collector reads `x-vercel-ip-country`)
+
+## Run it
+
+```bash
+npm install
+```
+
+```bash
+npm run dev
+```
+
+To persist events, run `supabase/schema.sql` in your project and copy `.env.example` to `.env.local` with `SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY`. Without them, events are kept in an in-memory buffer.
+
+## Project layout
+
+```
+src/app/(app)/*            module routes (overview, funnels, social, campaigns, experiments, insights, tracker)
+src/app/api/collect        event collector (CORS, validation, Supabase insert)
+src/app/api/events         recent events + summary for live feeds
+src/components/views       one view per module
+src/components/charts      Bklit UI chart source (vendored by the shadcn CLI)
+src/lib/templates.ts       business-type templates: KPIs, funnels, channels
+src/lib/data.ts            seeded sample-data engine
+src/lib/stats.ts           experiment statistics
+src/lib/insights.ts        rule-based recommendations
+public/sf.js               tracker SDK
+```
+
+## Roadmap
+
+- [x] Week 1: growth fundamentals, funnel maps for three user types
+- [x] Week 2: dashboard, onboarding, website tracker
+- [x] Week 3: funnel analytics, campaign tracking, social CSV imports
+- [x] Week 4 (in part): experiments and recommendations. Still to do: two documented growth experiments and the case study
+- [ ] Read dashboards from Supabase (`daily_event_counts`) when real data exists
+- [ ] Auth and multi-workspace
+- [ ] Drag-and-drop dashboard widgets, custom date-range picker
+- [ ] Social platform APIs; AI explanations on top of the rule engine
