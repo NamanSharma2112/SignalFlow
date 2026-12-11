@@ -113,6 +113,11 @@
   color: var(--bp-ink);
 }
 .bp-part[data-label-at="end"]::after { left: auto; right: 0; }
+/* Built: the scaffold is gone for good, so nothing of it is pictured by the wave. */
+.bp[data-built] .bp-part::before,
+.bp[data-built] .bp-part::after { content: none; }
+.bp[data-built] .bp-surface,
+.bp[data-built] .bp-in { animation: none; }
 
 @keyframes bp-frame {
   0% { opacity: 0; transform: scale(0.97); }

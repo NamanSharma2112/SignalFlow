@@ -1,9 +1,10 @@
 "use client";
 
-import { ArrowRight, Briefcase, ShoppingBag, Sparkles } from "lucide-react";
+import { ArrowRight, Briefcase, Check, ShoppingBag, Sparkles } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { ThinkingOrb } from "thinking-orbs";
 import { Logo } from "@/components/logo";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -26,16 +27,33 @@ export function OnboardingView() {
   const [name, setName] = useState("");
   const choice = picked ?? (hydrated ? ws.template : "ecommerce");
   const t = TEMPLATES[choice];
+  const [building, setBuilding] = useState(false);
 
   function start() {
+    if (building) return;
     setWorkspace({ template: choice, onboarded: true, name: name.trim() || ws.name });
     window.signalflow?.track("onboarding_completed", { template: choice });
-    router.push("/overview");
+    router.prefetch("/overview");
+    setBuilding(true);
   }
 
+  // While the workspace is built, the page gives way to a loading view;
+  // once its steps have ticked through, the dashboard opens.
+  useEffect(() => {
+    if (!building) return;
+    const id = window.setTimeout(() => router.push("/overview"), STEP_DELAY_MS + BUILD_STEPS.length * STEP_MS + 450);
+    return () => window.clearTimeout(id);
+  }, [building, router]);
+
   return (
-    <div className="paper-grain min-h-svh">
-      <div className="mx-auto flex min-h-svh max-w-6xl flex-col px-5 py-6 md:px-8">
+    <div className="paper-grain grid min-h-svh">
+      <motion.div
+        inert={building}
+        className="mx-auto flex min-h-svh w-full max-w-6xl flex-col px-5 py-6 [grid-area:1/1] md:px-8"
+        initial={false}
+        animate={building ? { opacity: 0, scale: 0.985 } : { opacity: 1, scale: 1 }}
+        transition={{ duration: 0.25, ease: [0.23, 1, 0.32, 1] }}
+      >
         <header className="flex items-center gap-2">
           <Logo className="size-7" />
           <span className="font-heading text-2xl tracking-tight">SignalFlow</span>
@@ -159,7 +177,60 @@ export function OnboardingView() {
             </AnimatePresence>
           </section>
         </main>
-      </div>
+      </motion.div>
+      <AnimatePresence>
+        {building && <Building key="building" workspace={name.trim() || ws.name} template={choice} />}
+      </AnimatePresence>
     </div>
+  );
+}
+
+const STEP_MS = 420;
+/** The first step ticks once the loading view has settled in. */
+const STEP_DELAY_MS = 350;
+
+const BUILD_STEPS: ((template: TemplateId) => string)[] = [
+  () => "Seeding 90 days of sample data",
+  (template) => `Mapping your ${TEMPLATES[template].funnel.length}-step funnel`,
+  () => "Wiring the live tracker",
+];
+
+/** The loading view shown while the workspace is set up. */
+function Building({ workspace, template }: { workspace: string; template: TemplateId }) {
+  const step = (i: number) => STEP_DELAY_MS / 1000 + i * (STEP_MS / 1000);
+  return (
+    <motion.div
+      className="grid min-h-svh place-items-center px-6 [grid-area:1/1]"
+      initial={{ opacity: 0, filter: "blur(4px)" }}
+      animate={{ opacity: 1, filter: "blur(0px)" }}
+      transition={{ duration: 0.35, delay: 0.1, ease: [0.23, 1, 0.32, 1] }}
+    >
+      <div className="flex w-full max-w-sm flex-col items-center text-center" role="status" aria-live="polite">
+        <ThinkingOrb state="shaping" size={64} aria-label="Building" />
+        <p className="mt-6 font-mono text-[11px] tracking-[0.14em] text-muted-foreground uppercase">Building your workspace</p>
+        <h2 className="mt-2 font-heading text-4xl tracking-tight text-balance">{workspace}</h2>
+        <ol className="mt-8 grid w-full gap-2 text-left text-sm">
+          {BUILD_STEPS.map((label, i) => (
+            <motion.li
+              key={i}
+              initial={{ opacity: 0.35 }}
+              animate={{ opacity: 1 }}
+              transition={{ delay: step(i), duration: 0.25 }}
+              className="flex items-center gap-3 rounded-lg border bg-card px-3 py-2.5"
+            >
+              <motion.span
+                initial={{ scale: 0.6, opacity: 0 }}
+                animate={{ scale: 1, opacity: 1 }}
+                transition={{ delay: step(i) + 0.1, type: "spring", duration: 0.3, bounce: 0 }}
+                className="grid size-5 place-items-center rounded-full bg-signal text-white"
+              >
+                <Check className="size-3" />
+              </motion.span>
+              {label(template)}
+            </motion.li>
+          ))}
+        </ol>
+      </div>
+    </motion.div>
   );
 }

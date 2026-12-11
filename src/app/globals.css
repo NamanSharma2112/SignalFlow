@@ -244,6 +244,15 @@
   body {
     @apply bg-background text-foreground;
   }
+  /* Distortion waves picture the DOM by writing out only the styles that differ
+     from a blank element. Preflight's "border: 0 solid" then comes out as a bare
+     "solid", which draws a 3px default border round everything in the picture.
+     Border utilities set their own style, so real borders are unaffected. */
+  [data-distortion-wave] *,
+  [data-distortion-wave] ::before,
+  [data-distortion-wave] ::after {
+    border-style: none;
+  }
   button:not(:disabled), [role="button"]:not(:disabled) {
     cursor: pointer;
   }

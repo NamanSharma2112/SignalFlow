@@ -3,6 +3,7 @@
 import { Check, Copy, Send } from "lucide-react";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
+import { ThinkingOrb } from "thinking-orbs";
 import { LiveLine, LiveLineChart, LiveXAxis, LiveYAxis } from "@/components/charts";
 import { LiveFeed } from "@/components/dashboard/live-feed";
 import { Page, PageHeader, Panel } from "@/components/dashboard/primitives";
@@ -139,7 +140,8 @@ signalflow.track("${t.funnel[2]?.event ?? "lead_submitted"}", { plan: "pro" });
           <Panel title="Live stream" description="Real events only" bodyClassName="pt-3">
             <LiveFeed key={t.id} t={t} max={8} sample={false} />
             {!summary?.total && (
-              <p className="px-2 py-6 text-center text-sm text-muted-foreground">
+              <p role="status" className="flex items-center justify-center gap-2 px-2 py-6 text-sm text-muted-foreground">
+                <ThinkingOrb state="listening" size={20} aria-label="Listening for events" />
                 Waiting for the first event… try “Send test event”.
               </p>
             )}
