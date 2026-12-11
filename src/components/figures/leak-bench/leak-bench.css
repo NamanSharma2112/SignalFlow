@@ -1,0 +1,101 @@
+/* Anatomy tokens mapped onto SignalFlow's paper, light first. */
+.sf-iso {
+  --anatomy-page: var(--background);
+  --anatomy-card: var(--card);
+  --anatomy-text: oklch(0.42 0.01 60);
+  --anatomy-strong: var(--foreground);
+  --anatomy-muted: oklch(0.6 0.01 60);
+  --anatomy-paper: var(--card);
+  --anatomy-face: #fffefb;
+  --anatomy-top: #fffefb;
+  --anatomy-shade-0: #dcd9d2;
+  --anatomy-shade-1: #e5e2db;
+  --anatomy-shade-2: #edeae4;
+  --anatomy-shade-3: #f4f2ed;
+  --anatomy-lit-top: #fffefb;
+  --anatomy-lit-shade: #eeebe5;
+  --anatomy-hi: #2a2723;
+  --anatomy-mid: #8c8882;
+  --anatomy-lo: #b7b3ac;
+  --anatomy-faint: #d6d3cc;
+  --anatomy-lit: #000;
+  --anatomy-halo: #8a857a;
+  --anatomy-halo-opacity: 0.32;
+  --anatomy-dot: #3b3833;
+  --lb-recess: #d9d5cc;
+  --lb-fill: #c9c4b9;
+  --lb-fill-on: oklch(0.82 0.09 50);
+  --lb-signal: var(--signal);
+}
+.dark .sf-iso {
+  --anatomy-text: #a8a49c;
+  --anatomy-muted: #75716a;
+  --anatomy-face: #24221f;
+  --anatomy-top: #24221f;
+  --anatomy-shade-0: #151412;
+  --anatomy-shade-1: #191816;
+  --anatomy-shade-2: #1d1c19;
+  --anatomy-shade-3: #21201d;
+  --anatomy-lit-top: #2e2b27;
+  --anatomy-lit-shade: #26241f;
+  --anatomy-hi: #dcd8cf;
+  --anatomy-mid: #706c65;
+  --anatomy-lo: #45423d;
+  --anatomy-faint: #2f2d29;
+  --anatomy-lit: #fff;
+  --anatomy-halo: #050505;
+  --anatomy-halo-opacity: 0.9;
+  --anatomy-dot: #e6e2d9;
+  --lb-recess: #12110f;
+  --lb-fill: #34312c;
+  --lb-fill-on: oklch(0.45 0.1 45);
+}
+
+.sf-iso .iso-figure { margin: 0; }
+.sf-iso .iso-plate { border-radius: 14px; box-shadow: 0 0 0 1px var(--border); }
+.sf-iso .iso-legend { margin-top: 14px; }
+
+.lb { outline: none; touch-action: pan-y; -webkit-tap-highlight-color: transparent; }
+.lb:focus-visible { outline: 1px solid var(--anatomy-muted); outline-offset: 8px; border-radius: 8px; }
+.lb .iso-svg { overflow: visible; }
+
+.lb-mouth { fill: var(--lb-recess); stroke: none; }
+.lb-recess { fill: var(--lb-recess); stroke: none; }
+.lb-recess-wall { fill: var(--anatomy-shade-0); stroke: none; }
+.lb-recess-top { fill: var(--anatomy-shade-1); stroke: none; }
+.lb-fill { fill: var(--lb-fill); stroke: none; transition: fill 240ms var(--anatomy-ease); }
+.lb-small-halo { filter: blur(4px); opacity: calc(var(--anatomy-halo-opacity) * 0.8); }
+
+.lb-column[data-on] .lb-fill { fill: var(--lb-fill-on); }
+.lb-column[data-on] .lb-level { stroke: var(--lb-signal); stroke-width: 1.1px; }
+.lb-column .iso-dots circle { transition: opacity 240ms var(--anatomy-ease); }
+.lb-column[data-flash] .lb-level { stroke: var(--anatomy-lit); }
+
+.lb-led { fill: var(--anatomy-lo); transition: fill 240ms var(--anatomy-ease); }
+.lb-led[data-on] { fill: var(--lb-signal); }
+.lb-wire[data-on] .iso-line { stroke: var(--anatomy-mid); }
+
+.lb-ball-body { fill: var(--anatomy-face); stroke: var(--anatomy-hi); stroke-width: 0.6px; vector-effect: non-scaling-stroke; }
+.lb-ball-shine { fill: var(--anatomy-shade-1); stroke: none; }
+.dark .lb-ball-shine { fill: #4a463f; }
+
+.lb-gates { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 6px; margin: 14px 0 6px; }
+.lb-gates button {
+  display: grid; gap: 2px; text-align: left; padding: 8px 10px; border-radius: 8px;
+  border: 1px dashed var(--border); background: transparent; color: var(--anatomy-text); cursor: pointer;
+  transition: background-color 160ms ease, border-color 160ms ease, color 160ms ease;
+}
+.lb-gates button:hover { background: var(--muted); }
+.lb-gates button[data-on] { border-style: solid; border-color: color-mix(in oklch, var(--signal) 60%, transparent); background: var(--signal-soft); color: var(--anatomy-strong); }
+.lb-gate-name { font-size: 12px; font-weight: 500; line-height: 1.3; }
+.lb-gate-num { font-family: var(--font-mono); font-size: 10.5px; color: var(--anatomy-muted); font-variant-numeric: tabular-nums; }
+.lb-gates button[data-on] .lb-gate-num { color: var(--lb-signal); }
+
+@media (max-width: 720px) {
+  .lb-gates { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .sf-iso .iso-plate .lb .iso-svg { width: 116%; margin: -2% -8% -2%; }
+  .sf-iso .iso-plate { overflow: hidden; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .lb * { transition: none !important; }
+}

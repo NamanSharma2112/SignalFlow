@@ -22,7 +22,11 @@ SignalFlow connects three disciplines in one workspace:
 | **Recommendations** | What should I do next? | Transparent rule-based insights with evidence; each can become an experiment |
 | **Website tracker** | Is real data flowing? | 2 KB cookie-free SDK, install snippet, live events chart, collector status |
 
-Onboarding asks what you're growing: **Business**, **Website / E-commerce** or **Creator**. All three share one analytics engine but get different KPIs, vocabulary and funnels. See [docs/funnel-maps.md](docs/funnel-maps.md).
+Onboarding (`/start`) asks what you're growing: **Business**, **Website / E-commerce** or **Creator**. All three share one analytics engine but get different KPIs, vocabulary and funnels. See [docs/funnel-maps.md](docs/funnel-maps.md).
+
+## Landing page
+
+`/` is the landing page. Its centrepiece is **Fig 1, the leak bench**: an interactive isometric machine that explains funnel drop rates. Marbles roll down four gated trays. At each gate, the share that drops falls into a measuring column, and the share that continues rolls on to the jar. The column heights come from the same funnel model as the app, so they always add up to 100 visitors. Hover a gate or use ← → to read its drop rate and visitors lost. The hero composer builds itself on load: dotted frames and size labels appear first, then the content sharpens into place.
 
 ## Real data vs. sample data
 
@@ -67,6 +71,9 @@ src/app/(app)/*            module routes (overview, funnels, social, campaigns, 
 src/app/api/collect        event collector (CORS, validation, Supabase insert)
 src/app/api/events         recent events + summary for live feeds
 src/components/views       one view per module
+src/components/landing     landing page sections, blueprint composer
+src/components/figures     the leak-bench figure (model → view → geometry → live)
+src/components/iso         isometric drawing kit from the Anatomy skill (MIT, vendored)
 src/components/charts      Bklit UI chart source (vendored by the shadcn CLI)
 src/lib/templates.ts       business-type templates: KPIs, funnels, channels
 src/lib/data.ts            seeded sample-data engine

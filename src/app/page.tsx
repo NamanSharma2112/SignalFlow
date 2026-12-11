@@ -1,5 +1,5 @@
-import { OnboardingView } from "@/components/views/onboarding-view";
+import { LandingPage } from "@/components/landing/landing-page";
 
 export default function Home() {
-  return <OnboardingView />;
+  return <LandingPage />;
 }

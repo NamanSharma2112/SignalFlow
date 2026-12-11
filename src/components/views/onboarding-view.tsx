@@ -24,7 +24,7 @@ export function OnboardingView() {
   const router = useRouter();
   const [picked, setPicked] = useState<TemplateId | null>(null);
   const [name, setName] = useState("");
-  const choice = picked ?? (hydrated && ws.onboarded ? ws.template : "ecommerce");
+  const choice = picked ?? (hydrated ? ws.template : "ecommerce");
   const t = TEMPLATES[choice];
 
   function start() {

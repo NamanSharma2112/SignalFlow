@@ -14,6 +14,7 @@ const eslintConfig = defineConfig([
     "next-env.d.ts",
     // Vendored Bklit UI chart source (installed via the shadcn registry).
     "src/components/charts/**",
+    "src/components/iso/**",
   ]),
 ]);
 

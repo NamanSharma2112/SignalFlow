@@ -1,0 +1,162 @@
+/*
+ * Blueprint build-up for the hero search block, ~1.5s, CSS only.
+ *   0–200ms    dot grid fades in
+ *   0–450ms    dotted outline grows to full size (live W × H readout)
+ *   420ms+     dotted frames with size labels around each control (staggered)
+ *   600–900ms  the surface (paper + shadow) fades in
+ *   650ms+     controls sharpen in from a blur (staggered)
+ *   1100ms+    scaffold fades out, a soft multicolour glow settles behind
+ */
+.bp {
+  --bp-ease: cubic-bezier(0.22, 1, 0.36, 1);
+  --bp-ink: color-mix(in oklch, var(--foreground) 38%, transparent);
+  --bp-ink-soft: color-mix(in oklch, var(--foreground) 16%, transparent);
+  isolation: isolate;
+}
+
+.bp-grid {
+  position: absolute;
+  inset: -44px -64px;
+  z-index: -2;
+  pointer-events: none;
+  background-image: radial-gradient(circle, var(--bp-ink-soft) 1px, transparent 1.3px);
+  background-size: 12px 12px;
+  background-position: center;
+  mask-image: radial-gradient(ellipse 60% 62% at 50% 50%, #000 40%, transparent 100%);
+  opacity: 0;
+  animation: bp-grid 1500ms var(--bp-ease) both;
+}
+@keyframes bp-grid {
+  0% { opacity: 0; }
+  14% { opacity: 1; }
+  74% { opacity: 1; }
+  100% { opacity: 0; }
+}
+
+.bp-outline {
+  position: absolute;
+  inset: 0 22% 38% 0;
+  z-index: 2;
+  pointer-events: none;
+  border-radius: 20px;
+  border: 1.5px dotted var(--bp-ink);
+  opacity: 0;
+  animation: bp-grow 450ms var(--bp-ease) both, bp-scaffold-out 300ms ease 1100ms forwards;
+}
+@keyframes bp-grow {
+  0% { inset: 0 22% 38% 0; opacity: 0; }
+  20% { opacity: 1; }
+  100% { inset: 0 0 0 0; opacity: 1; }
+}
+@keyframes bp-scaffold-out {
+  to { opacity: 0; }
+}
+
+.bp-outline-label {
+  position: absolute;
+  bottom: calc(100% + 6px);
+  left: 2px;
+  white-space: pre;
+  font-family: var(--font-mono);
+  font-size: 9.5px;
+  letter-spacing: 0.04em;
+  color: var(--bp-ink);
+}
+
+.bp-handle {
+  position: absolute;
+  width: 5px;
+  height: 5px;
+  border: 1px solid var(--bp-ink);
+  background: var(--background);
+}
+.bp-handle[data-at="tl"] { top: -2px; left: -2px; }
+.bp-handle[data-at="tr"] { top: -2px; right: -2px; }
+.bp-handle[data-at="bl"] { bottom: -2px; left: -2px; }
+.bp-handle[data-at="br"] { bottom: -2px; right: -2px; }
+
+.bp-surface {
+  background: var(--card);
+  box-shadow: 0 0 0 1px color-mix(in oklch, var(--foreground) 7%, transparent), 0 2px 6px oklch(0 0 0 / 0.05), 0 8px 42px oklch(0 0 0 / 0.06);
+  animation: bp-surface 300ms var(--bp-ease) 600ms both;
+}
+.dark .bp-surface {
+  box-shadow: inset 0 1px 0 oklch(1 0 0 / 0.04), 0 0 0 1px oklch(1 0 0 / 0.07), 0 8px 42px oklch(0 0 0 / 0.4);
+}
+@keyframes bp-surface {
+  from { background: transparent; box-shadow: 0 0 0 0 transparent; }
+}
+
+/* Each control: a dotted frame and a size label while building, then it sharpens in. */
+.bp-part { position: relative; }
+.bp-part::before,
+.bp-part::after {
+  pointer-events: none;
+  position: absolute;
+  opacity: 0;
+  animation: bp-frame 750ms var(--bp-ease) calc(420ms + var(--i, 0) * 70ms) both;
+}
+.bp-part::before {
+  content: "";
+  inset: -3px;
+  border-radius: inherit;
+  border: 1px dotted var(--bp-ink);
+}
+.bp-part::after {
+  content: attr(data-size);
+  bottom: calc(100% + 3px);
+  left: 0;
+  font-family: var(--font-mono);
+  font-size: 8.5px;
+  line-height: 1;
+  white-space: nowrap;
+  color: var(--bp-ink);
+}
+.bp-part[data-label-at="end"]::after { left: auto; right: 0; }
+
+@keyframes bp-frame {
+  0% { opacity: 0; transform: scale(0.97); }
+  25% { opacity: 1; transform: scale(1); }
+  70% { opacity: 1; }
+  100% { opacity: 0; }
+}
+
+.bp-in {
+  animation: bp-in 380ms var(--bp-ease) calc(650ms + var(--i, 0) * 70ms) both;
+}
+@keyframes bp-in {
+  from { opacity: 0; filter: blur(6px); }
+}
+
+/* The settled glow: soft colour gathered at the edges, drifting slowly. */
+.bp-glow {
+  position: absolute;
+  inset: -14px;
+  z-index: -1;
+  pointer-events: none;
+  border-radius: 34px;
+  background:
+    radial-gradient(ellipse 30% 22% at 24% 2%, color-mix(in oklch, var(--signal) 70%, transparent), transparent 70%),
+    radial-gradient(ellipse 28% 20% at 74% 0%, color-mix(in oklch, var(--chart-4) 70%, transparent), transparent 70%),
+    radial-gradient(ellipse 12% 40% at 100% 40%, color-mix(in oklch, var(--chart-1) 70%, transparent), transparent 70%),
+    radial-gradient(ellipse 34% 20% at 66% 100%, color-mix(in oklch, var(--chart-2) 70%, transparent), transparent 70%),
+    radial-gradient(ellipse 26% 20% at 20% 100%, color-mix(in oklch, var(--chart-3) 60%, transparent), transparent 70%),
+    radial-gradient(ellipse 12% 40% at 0% 60%, color-mix(in oklch, var(--chart-5) 60%, transparent), transparent 70%);
+  filter: blur(22px);
+  opacity: 0;
+  animation: bp-glow-in 700ms ease 1100ms forwards, bp-drift 9s ease-in-out 1800ms infinite alternate;
+}
+.dark .bp-glow { filter: blur(16px) saturate(1.2); }
+@keyframes bp-glow-in {
+  to { opacity: 0.55; }
+}
+@keyframes bp-drift {
+  from { transform: translate3d(0, 0, 0) scale(1); }
+  to { transform: translate3d(6px, -3px, 0) scale(1.03); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .bp-grid, .bp-outline, .bp-part::before, .bp-part::after { animation: none; opacity: 0; }
+  .bp-surface, .bp-in { animation: none; }
+  .bp-glow { animation: none; opacity: 0.45; }
+}
