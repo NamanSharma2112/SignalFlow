@@ -59,7 +59,8 @@ function CommandDialog({
         )}
         showCloseButton={showCloseButton}
       >
-        {children}
+        {/* cmdk parts need a <Command> root; without it, opening the dialog throws. */}
+        <Command>{children}</Command>
       </DialogContent>
     </Dialog>
   )

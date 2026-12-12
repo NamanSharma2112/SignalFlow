@@ -20,13 +20,16 @@ SignalFlow connects three disciplines in one workspace:
 | **Campaigns** | Which channels bring results, not just clicks? | Clicks-vs-results bars, attribution Sankey (channel → landing page → outcome), UTM link builder |
 | **Experiment studio** | What should we test next? | Hypothesis-first experiments, two-proportion z-test, 95% CI, sample-size guard ("needs more data" vs. "inconclusive" vs. "significant"), learnings log |
 | **Recommendations** | What should I do next? | Transparent rule-based insights with evidence; each can become an experiment |
+| **Google Analytics** | What does GA4 say? | Your GA4 property via the Data API: users, sessions, key events, channels, top pages, a funnel from recommended events, current vs. previous period |
 | **Website tracker** | Is real data flowing? | 2 KB cookie-free SDK, install snippet, live events chart, collector status |
 
 Onboarding (`/start`) asks what you're growing: **Business**, **Website / E-commerce** or **Creator**. All three share one analytics engine but get different KPIs, vocabulary and funnels. See [docs/funnel-maps.md](docs/funnel-maps.md).
 
-## Landing page
+## Public site
 
-`/` is the landing page. Its centrepiece is **Fig 1, the leak bench**: an interactive isometric machine that explains funnel drop rates. Marbles roll down four gated trays. At each gate, the share that drops falls into a measuring column, and the share that continues rolls on to the jar. The column heights come from the same funnel model as the app, so they always add up to 100 visitors. Hover a gate or use ← → to read its drop rate and visitors lost. The hero composer builds itself on load: dotted frames and size labels appear first, then the content sharpens into place.
+The marketing site has its own navbar (with a mobile menu and ⌘K search) and five pages: `/` home, `/product`, `/learn` (how funnels leak), `/integrations` and `/docs`. ⌘K / Ctrl K opens the command menu on every page, site and dashboard alike.
+
+`/` is the home page. Its centrepiece is **Fig 1, the leak bench**: an interactive isometric machine that explains funnel drop rates. Marbles roll down four gated trays. At each gate, the share that drops falls into a measuring column, and the share that continues rolls on to the jar. The column heights come from the same funnel model as the app, so they always add up to 100 visitors. Hover a gate or use ← → to read its drop rate and visitors lost. The hero composer builds itself on load: dotted frames and size labels appear first, then the content sharpens into place.
 
 ## Real data vs. sample data
 
@@ -62,6 +65,8 @@ npm install
 npm run dev
 ```
 
+To connect **Google Analytics 4**, give a service account Viewer access to your property and set `GA4_PROPERTY_ID` and `GA4_SERVICE_ACCOUNT_JSON`. Step-by-step instructions are at `/docs#ga4`. Until then `/analytics` shows labelled sample data.
+
 To persist events, create a free [Turso](https://turso.tech) database and copy `.env.example` to `.env.local` with `TURSO_DATABASE_URL` and `TURSO_AUTH_TOKEN` (a `file:local.db` URL works with no token). The `events` table is created on first use. Without them, events stay in an in-memory buffer, which on serverless hosting is per-instance, so set them for any deployment.
 
 ## Project layout
@@ -70,6 +75,9 @@ To persist events, create a free [Turso](https://turso.tech) database and copy `
 src/app/(app)/*            module routes (overview, funnels, social, campaigns, experiments, insights, tracker)
 src/app/api/collect        event collector (CORS, validation, Turso insert)
 src/app/api/events         recent events + summary for live feeds
+src/app/api/ga4            GA4 reports (Analytics Data API, service-account auth)
+src/app/(site)/*           public site: home, product, learn, integrations, docs
+src/components/site        site navbar, footer, pages
 src/components/views       one view per module
 src/components/landing     landing page sections, blueprint composer
 src/components/figures     the leak-bench figure (model → view → geometry → live)

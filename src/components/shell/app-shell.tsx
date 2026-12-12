@@ -21,7 +21,7 @@ import { RANGES, type RangeId } from "@/lib/data";
 import { setWorkspace, useHydrated, useWorkspace } from "@/lib/store";
 import { TEMPLATE_LIST, isTemplateId } from "@/lib/templates";
 import { cn } from "@/lib/utils";
-import { CommandMenu } from "./command-menu";
+import { useCommandMenu } from "@/components/command/command-provider";
 import { NAV } from "./nav";
 
 export function AppShell({ children }: { children: ReactNode }) {
@@ -31,19 +31,14 @@ export function AppShell({ children }: { children: ReactNode }) {
   const hydrated = useHydrated();
   const { resolvedTheme, setTheme } = useTheme();
   const [collapsed, setCollapsed] = useState(false);
-  const [cmdOpen, setCmdOpen] = useState(false);
+  const { setOpen: setCmdOpen } = useCommandMenu();
 
-  // ⌘K opens the palette, ⌘B toggles the sidebar, "g <key>" jumps between modules.
+  // ⌘B toggles the sidebar, "g <key>" jumps between modules. (⌘K is global: see CommandProvider.)
   useEffect(() => {
     let pendingG = 0;
     const onKey = (e: KeyboardEvent) => {
       const target = e.target as HTMLElement;
       const typing = target.closest("input, textarea, select, [contenteditable=true]");
-      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
-        e.preventDefault();
-        setCmdOpen((o) => !o);
-        return;
-      }
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "b") {
         e.preventDefault();
         setCollapsed((c) => !c);
@@ -209,7 +204,6 @@ export function AppShell({ children }: { children: ReactNode }) {
           ))}
         </nav>
       </div>
-      <CommandMenu open={cmdOpen} onOpenChange={setCmdOpen} />
     </div>
   );
 }

@@ -16,6 +16,7 @@ import {
 import { RANGES } from "@/lib/data";
 import { setWorkspace } from "@/lib/store";
 import { TEMPLATE_LIST } from "@/lib/templates";
+import { SITE_PAGES } from "@/components/site/pages";
 import { NAV } from "./nav";
 
 /**
@@ -35,18 +36,27 @@ export function CommandMenu({ open, onOpenChange }: { open: boolean; onOpenChang
       open={open}
       onOpenChange={onOpenChange}
       title="Command menu"
-      description="Jump to a module or change the workspace"
+      description="Jump to a page or module, or change the workspace"
       className="data-open:animate-none data-closed:animate-none sm:max-w-lg"
     >
-      <CommandInput placeholder="Go to, switch template, change range…" />
+      <CommandInput placeholder="Search pages, modules, templates…" />
       <CommandList>
         <CommandEmpty>No results.</CommandEmpty>
-        <CommandGroup heading="Go to">
+        <CommandGroup heading="Dashboard">
           {NAV.map((n) => (
             <CommandItem key={n.href} value={`${n.label} ${n.description}`} onSelect={() => run(() => router.push(n.href))}>
               <n.icon />
               {n.label}
               <CommandShortcut>{n.shortcut}</CommandShortcut>
+            </CommandItem>
+          ))}
+        </CommandGroup>
+        <CommandSeparator />
+        <CommandGroup heading="Site">
+          {SITE_PAGES.map((p) => (
+            <CommandItem key={p.href} value={`site ${p.label} ${p.description}`} onSelect={() => run(() => router.push(p.href))}>
+              <p.icon />
+              {p.label}
             </CommandItem>
           ))}
         </CommandGroup>
