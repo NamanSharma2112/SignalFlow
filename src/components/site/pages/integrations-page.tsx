@@ -1,4 +1,4 @@
-import { Activity, ArrowRight, BarChart3, Database, FileUp, Link2, type LucideIcon } from "lucide-react";
+import { Activity, ArrowRight, BarChart3, Database, FileUp, Link2, ShieldAlert, type LucideIcon } from "lucide-react";
 import Link from "next/link";
 import { Reveal } from "@/components/landing/reveal";
 import { TrackerSnippet } from "@/components/landing/tracker-snippet";
@@ -24,6 +24,15 @@ const INTEGRATIONS: Integration[] = [
     how: "Give a Google Cloud service account Viewer access to your GA4 property, then set three environment variables.",
     href: "/docs#ga4",
     cta: "Connect GA4",
+  },
+  {
+    icon: ShieldAlert,
+    name: "Customer CSV → churn model",
+    kind: "ChurnRate model",
+    gives: "A churn probability for every customer, the signals behind each score, MRR at risk, and what-if changes, from ChurnRate's XGBoost model.",
+    how: "Upload any customer export on the Churn page. Columns like “Monthly Revenue” or “Last Seen” are matched automatically.",
+    href: "/churn",
+    cta: "Predict churn",
   },
   {
     icon: Activity,

@@ -7,6 +7,7 @@ import {
   LayoutDashboard,
   Megaphone,
   Radio,
+  ShieldAlert,
   type LucideIcon,
 } from "lucide-react";
 
@@ -25,6 +26,7 @@ export const NAV: NavItem[] = [
   { href: "/campaigns", label: "Campaigns", icon: Megaphone, shortcut: "G C", description: "Which channels bring results, not just clicks?" },
   { href: "/experiments", label: "Experiment studio", icon: FlaskConical, shortcut: "G E", description: "What should we test next?" },
   { href: "/insights", label: "Recommendations", icon: Lightbulb, shortcut: "G R", description: "What should I do next?" },
+  { href: "/churn", label: "Churn prediction", icon: ShieldAlert, shortcut: "G P", description: "Which customers are about to leave, and why?" },
   { href: "/analytics", label: "Google Analytics", icon: BarChart3, shortcut: "G A", description: "Your GA4 property: users, channels, pages, funnel." },
   { href: "/tracker", label: "Website tracker", icon: Activity, shortcut: "G T", description: "Collect real events from your site." },
 ];

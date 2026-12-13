@@ -20,6 +20,7 @@ SignalFlow connects three disciplines in one workspace:
 | **Campaigns** | Which channels bring results, not just clicks? | Clicks-vs-results bars, attribution Sankey (channel → landing page → outcome), UTM link builder |
 | **Experiment studio** | What should we test next? | Hypothesis-first experiments, two-proportion z-test, 95% CI, sample-size guard ("needs more data" vs. "inconclusive" vs. "significant"), learnings log |
 | **Recommendations** | What should I do next? | Transparent rule-based insights with evidence; each can become an experiment |
+| **Churn prediction** | Who is about to leave, and why? | Upload any customer CSV (columns matched automatically). Every account is scored by ChurnRate's XGBoost model, with SHAP reasons per customer, MRR at risk, what-if sliders and a scored CSV export |
 | **Google Analytics** | What does GA4 say? | Your GA4 property via the Data API: users, sessions, key events, channels, top pages, a funnel from recommended events, current vs. previous period |
 | **Website tracker** | Is real data flowing? | 2 KB cookie-free SDK, install snippet, live events chart, collector status |
 
@@ -65,6 +66,8 @@ npm install
 npm run dev
 ```
 
+**Churn prediction** runs ChurnRate's model inside the app: `src/lib/churn/model.json` holds the 200 trees trained by ChurnRate's own `ml-service` code, and scoring matches its Python service to within 0.0001. No Python server is needed. A score takes ~0.01 ms a customer (20,000 rows in under half a second); the per-customer reasons take ~1 ms and are computed only for the riskiest accounts and the ones you open.
+
 To connect **Google Analytics 4**, give a service account Viewer access to your property and set `GA4_PROPERTY_ID` and `GA4_SERVICE_ACCOUNT_JSON`. Step-by-step instructions are at `/docs#ga4`. Until then `/analytics` shows labelled sample data.
 
 To persist events, create a free [Turso](https://turso.tech) database and copy `.env.example` to `.env.local` with `TURSO_DATABASE_URL` and `TURSO_AUTH_TOKEN` (a `file:local.db` URL works with no token). The `events` table is created on first use. Without them, events stay in an in-memory buffer, which on serverless hosting is per-instance, so set them for any deployment.
@@ -76,6 +79,8 @@ src/app/(app)/*            module routes (overview, funnels, social, campaigns, 
 src/app/api/collect        event collector (CORS, validation, Turso insert)
 src/app/api/events         recent events + summary for live feeds
 src/app/api/ga4            GA4 reports (Analytics Data API, service-account auth)
+src/app/api/churn          Churn scoring: ChurnRate's XGBoost trees + exact TreeSHAP, in Node
+src/lib/churn              Model export (model.json), feature building, CSV column matching
 src/app/(site)/*           public site: home, product, learn, integrations, docs
 src/components/site        site navbar, footer, pages
 src/components/views       one view per module
