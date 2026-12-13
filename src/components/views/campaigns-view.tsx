@@ -15,12 +15,13 @@ import { fmtCurrency, fmtNumber, fmtPercent } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
 export function CampaignsView() {
-  const { t, current, days } = useDataset();
-  const list = useMemo(() => campaigns(t, current), [t, current]);
-  const flow = useMemo(() => attributionFlow(t, current), [t, current]);
+  const { t, current, days, live } = useDataset();
+  const liveData = live?.state.data ?? null;
+  const list = useMemo(() => (live ? (liveData?.campaigns ?? []) : campaigns(t, current)), [live, liveData, t, current]);
+  const flow = useMemo(() => (live ? (liveData?.flow ?? { nodes: [], links: [] }) : attributionFlow(t, current)), [live, liveData, t, current]);
   const channels = useMemo(() => channelStats(t, current), [t, current]);
-  const maxTop = Math.max(...channels.map((c) => c.stages[0]));
-  const maxConv = Math.max(...channels.map((c) => c.stages[c.stages.length - 1]));
+  const maxTop = Math.max(1, ...channels.map((c) => c.stages[0]));
+  const maxConv = Math.max(0, ...channels.map((c) => c.stages[c.stages.length - 1]));
   const resultLabel = t.id === "business" ? "Enquiries" : t.conversionLabel;
   const resultIdx = t.id === "business" ? 2 : t.funnel.length - 1;
 
@@ -34,6 +35,7 @@ export function CampaignsView() {
 
       <Panel title="Clicks vs. results by channel" description={`Share of traffic against share of ${resultLabel.toLowerCase()} — the gap is the story`}>
         <ul className="space-y-4">
+          {channels.length === 0 && <Empty>No visits in this range yet.</Empty>}
           {channels.map((c) => {
             const res = c.stages[resultIdx];
             const maxRes = Math.max(...channels.map((x) => x.stages[resultIdx]));
@@ -56,17 +58,28 @@ export function CampaignsView() {
 
       <div className="grid gap-4 xl:grid-cols-5">
         <Panel className="xl:col-span-3" title="Attribution flow" description="Channel → landing page → outcome. Hover a band for volume.">
-          <SankeyChart key={t.id} data={flow} aspectRatio="16 / 9" nodeWidth={10} nodePadding={18}>
-            <SankeyLink />
-            <SankeyNode />
-            <SankeyTooltip />
-          </SankeyChart>
+          {flow.links.length ? (
+            <SankeyChart key={`${t.id}-${live ? "live" : "sample"}`} data={flow} aspectRatio="16 / 9" nodeWidth={10} nodePadding={18}>
+              <SankeyLink />
+              <SankeyNode />
+              <SankeyTooltip />
+            </SankeyChart>
+          ) : (
+            <Empty>No visits in this range yet. Once the tracker sees traffic, this shows where it came from and where it went.</Empty>
+          )}
         </Panel>
         <UtmBuilder className="xl:col-span-2" />
       </div>
 
-      <Panel title="Campaigns" description="Sample campaigns · tracked by utm_campaign" bodyClassName="px-0 pb-2">
-        <div className="overflow-x-auto">
+      <Panel
+        title="Campaigns"
+        description={live ? `Every utm_campaign seen on ${live.site} · spend isn't tracked, so cost columns stay empty` : "Sample campaigns · tracked by utm_campaign"}
+        bodyClassName="px-0 pb-2"
+      >
+        {list.length === 0 && (
+          <Empty>No visits with a utm_campaign tag in this range. Build a tagged link below, share it, and the campaign appears here.</Empty>
+        )}
+        <div className={cn("overflow-x-auto", list.length === 0 && "hidden")}>
           <table className="w-full min-w-[820px] text-[13px]">
             <thead>
               <tr className="border-b text-left text-xs text-muted-foreground">
@@ -113,6 +126,10 @@ export function CampaignsView() {
       </Panel>
     </Page>
   );
+}
+
+function Empty({ children }: { children: React.ReactNode }) {
+  return <p className="px-5 py-6 text-sm text-muted-foreground">{children}</p>;
 }
 
 function Bar({ value, color, label }: { value: number; color: string; label: string }) {

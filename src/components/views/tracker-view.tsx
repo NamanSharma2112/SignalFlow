@@ -1,6 +1,7 @@
 "use client";
 
-import { Check, Copy, Send } from "lucide-react";
+import { ArrowRight, Check, Copy, Send } from "lucide-react";
+import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { ThinkingOrb } from "thinking-orbs";
@@ -10,6 +11,7 @@ import { Page, PageHeader, Panel } from "@/components/dashboard/primitives";
 import { Button } from "@/components/ui/button";
 import { useDataset } from "@/hooks/use-dataset";
 import { fmtNumber } from "@/lib/format";
+import { setWorkspace, useWorkspace } from "@/lib/store";
 
 interface Summary {
   total: number;
@@ -113,6 +115,7 @@ signalflow.track("${t.funnel[2]?.event ?? "lead_submitted"}", { plan: "pro" });
         </div>
 
         <div className="space-y-4 xl:col-span-2">
+          <SitesPanel />
           <Panel title="Collector status">
             <dl className="grid grid-cols-3 gap-3">
               <Stat label="Events" value={summary ? fmtNumber(summary.total) : "—"} />
@@ -171,5 +174,74 @@ function CodeBlock({ code, copied, onCopy }: { code: string; copied: boolean; on
         {copied ? <Check /> : <Copy />}
       </Button>
     </div>
+  );
+}
+
+interface SiteSummary {
+  site: string;
+  events: number;
+  sessions: number;
+  lastSeen: number;
+}
+
+/** Step 3: turn a tracked site into the dashboards' data source. */
+function SitesPanel() {
+  const ws = useWorkspace();
+  const router = useRouter();
+  const [sites, setSites] = useState<SiteSummary[] | null>(null);
+  const active = ws.source.kind === "live" ? ws.source.site : null;
+
+  useEffect(() => {
+    let alive = true;
+    const load = () =>
+      fetch("/api/sites", { cache: "no-store" })
+        .then((r) => r.json())
+        .then((j: { sites: SiteSummary[] }) => alive && setSites(j.sites))
+        .catch(() => alive && setSites([]));
+    load();
+    const id = window.setInterval(load, 10_000);
+    return () => {
+      alive = false;
+      window.clearInterval(id);
+    };
+  }, []);
+
+  return (
+    <Panel title="3. See it in your dashboards" description="Overview, Funnels and Campaigns switch from sample data to this site's real visits">
+      {sites === null ? (
+        <p className="text-sm text-muted-foreground">Looking for tracked sites…</p>
+      ) : sites.length === 0 ? (
+        <p className="text-sm text-muted-foreground">No site has sent events yet. Install the snippet, then reload this page.</p>
+      ) : (
+        <ul className="space-y-2">
+          {sites.slice(0, 5).map((s) => (
+            <li key={s.site} className="flex items-center gap-3">
+              <div className="min-w-0 flex-1">
+                <p className="truncate font-mono text-sm">{s.site}</p>
+                <p className="text-xs text-muted-foreground">
+                  {fmtNumber(s.sessions)} visits · {fmtNumber(s.events)} events
+                </p>
+              </div>
+              {active === s.site ? (
+                <Button size="sm" variant="outline" onClick={() => router.push("/overview")}>
+                  Open dashboards <ArrowRight data-icon="inline-end" />
+                </Button>
+              ) : (
+                <Button
+                  size="sm"
+                  onClick={() => {
+                    setWorkspace({ source: { kind: "live", site: s.site } });
+                    toast.success(`Dashboards now show ${s.site}`, { description: "Switch back any time from the data source menu in the top bar." });
+                    router.push("/overview");
+                  }}
+                >
+                  Use in dashboards
+                </Button>
+              )}
+            </li>
+          ))}
+        </ul>
+      )}
+    </Panel>
   );
 }

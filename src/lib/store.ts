@@ -10,6 +10,9 @@ import type { RangeId, SocialPost } from "./data";
 import type { Experiment } from "./experiments";
 import { isTemplateId, type TemplateId } from "./templates";
 
+/** Where the dashboards' numbers come from. */
+export type DataSource = { kind: "sample" } | { kind: "live"; site: string };
+
 export interface Workspace {
   name: string;
   template: TemplateId;
@@ -17,6 +20,7 @@ export interface Workspace {
   onboarded: boolean;
   experiments: Experiment[];
   importedPosts: (Omit<SocialPost, "date"> & { date: string })[];
+  source: DataSource;
 }
 
 const KEY = "signalflow:workspace:v1";
@@ -28,6 +32,7 @@ const DEFAULTS: Workspace = {
   onboarded: false,
   experiments: [],
   importedPosts: [],
+  source: { kind: "sample" },
 };
 
 let state: Workspace = DEFAULTS;
@@ -45,6 +50,10 @@ function load() {
         ...DEFAULTS,
         ...parsed,
         template: isTemplateId(parsed.template) ? parsed.template : DEFAULTS.template,
+        source:
+          parsed.source?.kind === "live" && typeof parsed.source.site === "string" && parsed.source.site
+            ? { kind: "live", site: parsed.source.site }
+            : DEFAULTS.source,
       };
     }
   } catch {

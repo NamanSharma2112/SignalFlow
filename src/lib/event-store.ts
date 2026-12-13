@@ -28,7 +28,8 @@ export interface TrackedEvent {
   receivedAt: number;
 }
 
-const MAX = 500;
+/** Memory fallback only; with Turso every event is kept. */
+const MAX = 5000;
 const g = globalThis as unknown as { __sfEvents?: TrackedEvent[] };
 const buffer: TrackedEvent[] = (g.__sfEvents ??= []);
 
@@ -106,6 +107,7 @@ function db() {
         )`,
         "create index if not exists events_site_received on events (site, received_at desc)",
         "create index if not exists events_received on events (received_at desc)",
+        "create index if not exists events_site_ts on events (site, ts)",
       ],
       "write",
     );
@@ -210,3 +212,94 @@ export async function eventSummary() {
     return fromMemory();
   }
 }
+
+/* ------------------------------------------------------------------ *
+ * Reads for the live dashboards
+ * ------------------------------------------------------------------ */
+
+/** The fields aggregation needs; smaller than TrackedEvent on the wire. */
+export interface EventRow {
+  name: string;
+  visitor: string;
+  session: string;
+  path: string;
+  referrer: string;
+  utm: Record<string, string>;
+  screen: string;
+  props: Record<string, string | number | boolean>;
+  ts: number;
+}
+
+/** Upper bound per request; beyond it the oldest days are left out. */
+export const MAX_ROWS = 300_000;
+
+export async function eventsForSite(site: string, sinceTs: number): Promise<{ rows: EventRow[]; truncated: boolean }> {
+  const fromMemory = () => {
+    const rows = buffer
+      .filter((e) => e.site === site && e.ts >= sinceTs)
+      .map(({ name, visitor, session, path, referrer, utm, screen, props, ts }) => ({ name, visitor, session, path, referrer, utm, screen, props, ts }));
+    return { rows, truncated: false };
+  };
+  if (!hasDb()) return fromMemory();
+  const { client, ready } = db();
+  await ready;
+  // Newest first so a cap drops the oldest days, then back to time order.
+  const rs = await client.execute({
+    sql: "select name, visitor, session, path, referrer, utm, screen, props, ts from events where site = ? and ts >= ? order by ts desc limit ?",
+    args: [site, sinceTs, MAX_ROWS + 1],
+  });
+  const truncated = rs.rows.length > MAX_ROWS;
+  const rows = rs.rows.slice(0, MAX_ROWS).reverse().map((r) => ({
+    name: String(r.name),
+    visitor: String(r.visitor),
+    session: String(r.session),
+    path: String(r.path),
+    referrer: String(r.referrer),
+    utm: JSON.parse(String(r.utm)) as Record<string, string>,
+    screen: String(r.screen),
+    props: JSON.parse(String(r.props)) as EventRow["props"],
+    ts: Number(r.ts),
+  }));
+  return { rows, truncated };
+}
+
+export interface SiteSummary {
+  site: string;
+  events: number;
+  sessions: number;
+  lastSeen: number;
+}
+
+/** Every site that has sent events, busiest first. */
+export async function listSites(): Promise<{ sites: SiteSummary[]; storage: "memory" | "turso" }> {
+  const fromMemory = () => {
+    const by = new Map<string, { events: number; sessions: Set<string>; lastSeen: number }>();
+    for (const e of buffer) {
+      const s = by.get(e.site) ?? { events: 0, sessions: new Set<string>(), lastSeen: 0 };
+      s.events++;
+      s.sessions.add(e.session);
+      s.lastSeen = Math.max(s.lastSeen, e.ts);
+      by.set(e.site, s);
+    }
+    const sites = [...by.entries()]
+      .map(([site, s]) => ({ site, events: s.events, sessions: s.sessions.size, lastSeen: s.lastSeen }))
+      .sort((a, b) => b.events - a.events);
+    return { sites, storage: "memory" as const };
+  };
+  if (!hasDb()) return fromMemory();
+  try {
+    const { client, ready } = db();
+    await ready;
+    const rs = await client.execute(
+      "select site, count(*) as events, count(distinct session) as sessions, max(ts) as last_seen from events group by site order by events desc limit 50",
+    );
+    return {
+      sites: rs.rows.map((r) => ({ site: String(r.site), events: Number(r.events), sessions: Number(r.sessions), lastSeen: Number(r.last_seen) })),
+      storage: "turso",
+    };
+  } catch {
+    return fromMemory();
+  }
+}
+
+export const storageKind = (): "memory" | "turso" => (hasDb() ? "turso" : "memory");

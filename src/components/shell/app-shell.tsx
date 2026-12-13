@@ -6,7 +6,6 @@ import { usePathname, useRouter } from "next/navigation";
 import { useTheme } from "next-themes";
 import { type ReactNode, useEffect, useState } from "react";
 import { Logo } from "@/components/logo";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
   Select,
@@ -22,7 +21,11 @@ import { setWorkspace, useHydrated, useWorkspace } from "@/lib/store";
 import { TEMPLATE_LIST, isTemplateId } from "@/lib/templates";
 import { cn } from "@/lib/utils";
 import { useCommandMenu } from "@/components/command/command-provider";
+import { DataSourcePicker, LiveBanner } from "./data-source";
 import { NAV } from "./nav";
+
+/** Pages built from the workspace dataset, so live mode changes them. */
+const LIVE_PAGES = ["/overview", "/funnels", "/campaigns", "/insights", "/experiments"];
 
 export function AppShell({ children }: { children: ReactNode }) {
   const pathname = usePathname();
@@ -162,10 +165,9 @@ export function AppShell({ children }: { children: ReactNode }) {
               </ToggleGroupItem>
             ))}
           </ToggleGroup>
-          <Badge variant="outline" className="hidden gap-1.5 border-dashed text-muted-foreground sm:inline-flex">
-            <span className="size-1.5 rounded-full bg-chart-5" aria-hidden />
-            Sample data
-          </Badge>
+          <div className="hidden sm:block">
+            <DataSourcePicker />
+          </div>
           <div className="ml-auto flex items-center gap-1.5">
             <Button
               variant="outline"
@@ -187,7 +189,10 @@ export function AppShell({ children }: { children: ReactNode }) {
             </Button>
           </div>
         </header>
-        <main className="flex-1">{hydrated ? children : <ShellSkeleton />}</main>
+        <main className="flex-1">
+          {hydrated && LIVE_PAGES.some((p) => pathname.startsWith(p)) && <LiveBanner />}
+          {hydrated ? children : <ShellSkeleton />}
+        </main>
         <nav className="sticky bottom-0 z-30 flex justify-around border-t bg-background/95 py-1.5 backdrop-blur md:hidden" aria-label="Modules">
           {NAV.slice(0, 5).map((item) => (
             <Link

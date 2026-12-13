@@ -48,11 +48,14 @@ export function LiveFeed({
   t,
   max = 7,
   sample = true,
+  site,
   className,
 }: {
   t: TemplateDef;
   max?: number;
   sample?: boolean;
+  /** Only this site's events (live mode). */
+  site?: string;
   className?: string;
 }) {
   // Parents key this component by template, so initial state is the reset.
@@ -82,7 +85,8 @@ export function LiveFeed({
     const poll = async () => {
       if (document.hidden) return;
       try {
-        const res = await fetch(`/api/events?since=${since.current}`, { cache: "no-store" });
+        const q = new URLSearchParams({ since: String(since.current), ...(site ? { site } : {}) });
+        const res = await fetch(`/api/events?${q}`, { cache: "no-store" });
         if (!res.ok) return;
         const json = (await res.json()) as { events: ApiEvent[]; now: number };
         if (!alive) return;
@@ -101,7 +105,7 @@ export function LiveFeed({
       alive = false;
       window.clearInterval(id);
     };
-  }, [max]);
+  }, [max, site]);
 
   useEffect(() => {
     const id = window.setInterval(() => setNow(Date.now()), 1000);

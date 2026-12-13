@@ -253,7 +253,7 @@ export function OverviewView() {
 
         <Panel
           title="Live activity"
-          description="Sample stream plus real events from your tracker"
+          description={d.live ? `Real events from ${d.live.site}` : "Sample stream plus real events from your tracker"}
           action={
             <span className="relative mt-1 flex size-2" aria-hidden>
               <span className="absolute inline-flex size-full animate-ping rounded-full bg-chart-positive opacity-60 motion-reduce:hidden" />
@@ -262,7 +262,7 @@ export function OverviewView() {
           }
           bodyClassName="pt-3"
         >
-          <LiveFeed key={t.id} t={t} max={6} />
+          <LiveFeed key={`${t.id}-${d.live?.site ?? "sample"}`} t={t} max={6} sample={!d.live} site={d.live?.site} />
         </Panel>
 
         <Panel

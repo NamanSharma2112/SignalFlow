@@ -58,8 +58,12 @@ export function FunnelsView() {
     }))
     .sort((a, b) => b.rate - a.rate);
   const maxRate = Math.max(...byChannel.map((c) => c.rate), 1e-9);
-  const devices = deviceSplit(t, stages, stageIndex);
-  const devicesPrev = stageIndex > 0 ? deviceSplit(t, stages, stageIndex - 1) : null;
+  const liveDevices = d.live?.state.data?.devices;
+  const deviceAt = (k: number) => (d.live ? (liveDevices?.[k] ?? []) : deviceSplit(t, stages, k));
+  const devices = deviceAt(stageIndex);
+  const devicesPrev = stageIndex > 0 ? deviceAt(stageIndex - 1) : null;
+  // Live sites with no traffic yet (or still loading) have nothing to chart.
+  const emptyNote = d.live?.state.status === "loading" ? "Loading…" : "No events in this range yet.";
 
   return (
     <Page>
@@ -107,6 +111,9 @@ export function FunnelsView() {
 
       <Panel bodyClassName="p-0">
         <div className="px-4 pt-6 md:px-8">
+          {stages[0] === 0 ? (
+            <EmptyChart aspect="3.2 / 1">{emptyNote}</EmptyChart>
+          ) : (
           <FunnelChart
             key={t.id}
             data={funnelData}
@@ -122,6 +129,7 @@ export function FunnelsView() {
             formatValue={(v) => fmtNumber(v, { compact: true })}
             staggerDelay={0.06}
           />
+          )}
         </div>
         {compressed && (
           <p className="px-4 pt-2 text-right text-[11px] text-muted-foreground md:px-8">
@@ -238,6 +246,9 @@ export function FunnelsView() {
             description={from ? `${from.label} → ${stage.label}, daily` : "Daily volume"}
             className="xl:col-span-2"
           >
+            {trend.every((p) => !p.value) ? (
+              <EmptyChart aspect="2.8 / 1">{emptyNote}</EmptyChart>
+            ) : (
             <AreaChart data={trend} aspectRatio="2.8 / 1" margin={{ left: 8, right: 8 }}>
               <Grid horizontal fadeHorizontal />
               <Area dataKey="value" stroke="var(--chart-1)" fill="var(--chart-1)" fillOpacity={0.18} strokeWidth={2} />
@@ -252,6 +263,7 @@ export function FunnelsView() {
                 ]}
               />
             </AreaChart>
+            )}
           </Panel>
 
           <Panel
@@ -323,5 +335,13 @@ function Stat({ label, value, children }: { label: string; value: string; childr
         {children}
       </dd>
     </div>
+  );
+}
+
+function EmptyChart({ aspect, children }: { aspect: string; children: React.ReactNode }) {
+  return (
+    <p className="flex items-center justify-center px-6 text-center text-sm text-muted-foreground" style={{ aspectRatio: aspect }}>
+      {children}
+    </p>
   );
 }
