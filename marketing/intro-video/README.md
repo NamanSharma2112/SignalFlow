@@ -14,7 +14,7 @@ A ten-second, 60 fps intro for LinkedIn and X, rendered from code so every word,
 | 7.35–8.20 | Staggered diagonal planes carry the accent across | One landing |
 | 8.20–10.00 | Logo assembles, dot seats, wordmark, tagline, hold | Latch, then quiet |
 
-All figures in the film (funnel counts, +6.9% lift, +214 orders, "Northwind" style examples) are illustrative sample values, not customer data.
+All figures in the film (funnel counts, the +6.9% lift, +214 orders a month) are illustrative sample values, not customer data.
 
 ## Files
 
