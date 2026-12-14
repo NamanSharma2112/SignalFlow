@@ -1,0 +1,390 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<title>SignalFlow intro</title>
+<style>
+  @font-face { font-family: "Geist"; src: url(fonts/geist.woff2) format("woff2"); font-weight: 100 900; }
+  @font-face { font-family: "Geist Mono"; src: url(fonts/geist-mono.woff2) format("woff2"); font-weight: 100 900; }
+  @font-face { font-family: "Instrument Serif"; src: url(fonts/instrument-serif.woff2) format("woff2"); font-style: normal; }
+  @font-face { font-family: "Instrument Serif"; src: url(fonts/instrument-serif-italic.woff2) format("woff2"); font-style: italic; }
+  :root {
+    --ivory: #f8f6f1;
+    --ink: #1d1a16;
+    --muted: #77706a;
+    --line: rgba(29, 26, 22, 0.12);
+    --signal: oklch(0.64 0.2 38);
+    --dark: #1a1714;
+    --panel: #25211d;
+    --green: #2fae73;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { background: var(--ivory); overflow: hidden; }
+  body { font-family: "Geist", sans-serif; color: var(--ink); -webkit-font-smoothing: antialiased; }
+  #stage { position: relative; overflow: hidden; background: var(--ivory); }
+  .abs { position: absolute; left: 0; top: 0; transform-origin: 0 0; }
+  .grid { position: absolute; inset: 0; background-image: radial-gradient(circle, rgba(29,26,22,0.09) 1.4px, transparent 1.6px); background-size: 28px 28px; }
+  .mask { position: absolute; overflow: hidden; }
+  .serif { font-family: "Instrument Serif", serif; font-weight: 400; letter-spacing: -0.02em; line-height: 1; white-space: nowrap; }
+  .serif i { font-style: italic; color: var(--signal); }
+  .mono { font-family: "Geist Mono", monospace; }
+  .eyebrow { font-family: "Geist Mono", monospace; font-size: 20px; letter-spacing: 0.22em; text-transform: uppercase; color: var(--muted); white-space: nowrap; display: flex; align-items: center; gap: 14px; }
+  .eyebrow b { width: 10px; height: 10px; border-radius: 50%; background: var(--signal); display: inline-block; }
+  .bar { position: absolute; border-radius: 14px 14px 6px 6px; background: var(--ink); transform-origin: 50% 100%; }
+  .val { position: absolute; font-family: "Geist Mono", monospace; font-size: 24px; color: var(--ink); text-align: center; white-space: nowrap; }
+  .lab { position: absolute; font-size: 22px; color: var(--muted); text-align: center; white-space: nowrap; }
+  .pill { position: absolute; white-space: nowrap; display: flex; align-items: center; gap: 14px; border-radius: 999px; font-size: 24px; }
+  .leak { background: var(--signal); color: #fff; padding: 14px 24px; font-weight: 600; box-shadow: 0 18px 40px -18px rgba(220, 80, 30, 0.7); }
+  .leak .tag { font-family: "Geist Mono", monospace; font-size: 18px; letter-spacing: 0.12em; background: rgba(255,255,255,0.2); padding: 4px 10px; border-radius: 8px; }
+  .btn { background: var(--ink); color: var(--ivory); padding: 16px 28px; font-weight: 500; transform-origin: 50% 50%; box-shadow: 0 16px 30px -16px rgba(0,0,0,0.5); }
+  .dot { position: absolute; border-radius: 50%; }
+  .card { position: absolute; background: var(--panel); border: 1px solid rgba(255,255,255,0.08); border-radius: 30px; color: #f3efe8; box-shadow: 0 50px 100px -40px rgba(0,0,0,0.8); }
+  .dk-pill { position: absolute; font-family: "Geist Mono", monospace; font-size: 18px; color: #a8a097; border: 1px solid rgba(255,255,255,0.12); border-radius: 10px; padding: 5px 12px; white-space: nowrap; }
+  .stamp { position: absolute; background: var(--ivory); color: var(--ink); border-radius: 26px; padding: 26px 30px; box-shadow: 0 40px 80px -30px rgba(0,0,0,0.75); transform-origin: 50% 50%; }
+  .plane { position: absolute; top: -20%; height: 140%; transform-origin: 0 0; }
+  .logo { position: absolute; border-radius: 27%; background: var(--ink); transform-origin: 50% 50%; }
+  .logo .lb { position: absolute; background: var(--ivory); border-radius: 999px; transform-origin: 50% 100%; }
+</style>
+</head>
+<body>
+<div id="stage"></div>
+<script>
+/* ---------- Layouts: anchors for headline, hero, interaction target and safe text area ---------- */
+const LAYOUTS = {
+  wide: {
+    W: 1920, H: 1080,
+    eyebrow: { x: 150, y: 372 },
+    head: { x: 150, y: 424, size: 140 },
+    chart: { x0: 1040, base: 830, maxH: 470, step: 150, bw: 92 },
+    card: { x: 1080, y: 236, w: 620, h: 520 },
+    stamp: { x: 930, y: 660 },
+    end: "row", logo: 168, word: 148,
+  },
+  tall: {
+    W: 1080, H: 1350,
+    eyebrow: { x: 90, y: 112 },
+    head: { x: 90, y: 160, size: 112 },
+    chart: { x0: 180, base: 1150, maxH: 500, step: 180, bw: 104 },
+    card: { x: 140, y: 548, w: 800, h: 520 },
+    stamp: { x: 60, y: 1000 },
+    end: "stack", logo: 210, word: 132,
+  },
+};
+const params = new URLSearchParams(location.search);
+const L = LAYOUTS[params.get("layout") || "wide"];
+const { W, H } = L;
+
+/* ---------- Math ---------- */
+const clamp = (v, a = 0, b = 1) => Math.min(b, Math.max(a, v));
+const seg = (t, a, b) => clamp((t - a) / (b - a));
+const smooth = (u) => u * u * (3 - 2 * u);
+const out4 = (u) => 1 - Math.pow(1 - u, 4);
+const over = (u) => 1 + 2.32 * Math.pow(u - 1, 3) + 1.32 * Math.pow(u - 1, 2);
+const lerp = (a, b, u) => a + (b - a) * u;
+/** Point on an arc between p and q: interpolate endpoints, lift by height*sin(pi*u). */
+const arc = (p, q, u, h) => [lerp(p[0], q[0], u), lerp(p[1], q[1], u) - h * Math.sin(Math.PI * u)];
+function mulberry32(a) { return function () { a |= 0; a = (a + 0x6d2b79f5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
+const fmt = (n) => Math.round(n).toLocaleString("en-US");
+
+/* ---------- DOM helpers ---------- */
+const stage = document.getElementById("stage");
+stage.style.width = W + "px"; stage.style.height = H + "px";
+function el(tag, cls, parent, html) { const e = document.createElement(tag); if (cls) e.className = cls; if (html != null) e.innerHTML = html; (parent || stage).appendChild(e); return e; }
+function put(e, x, y, s = 1, o = 1, extra = "") { e.style.transform = `translate(${x}px, ${y}px) scale(${s}) ${extra}`; e.style.opacity = o; }
+
+/* ---------- Scene A: ivory, the funnel ---------- */
+const sceneA = el("div", "abs", stage); sceneA.style.width = W + "px"; sceneA.style.height = H + "px";
+const world = el("div", "abs", sceneA); world.style.width = W + "px"; world.style.height = H + "px";
+el("div", "grid", world);
+
+const eyebrow = el("div", "eyebrow abs", world, "<b></b>SignalFlow · Growth intelligence");
+eyebrow.style.left = L.eyebrow.x + "px"; eyebrow.style.top = L.eyebrow.y + "px"; eyebrow.style.transform = "none";
+
+function headline(parent, lines, color) {
+  const size = L.head.size;
+  return lines.map((html, i) => {
+    const m = el("div", "mask", parent);
+    m.style.left = L.head.x - 10 + "px"; m.style.top = L.head.y + i * size * 1.02 + "px";
+    m.style.height = size * 1.16 + "px"; m.style.width = W - L.head.x + "px";
+    const s = el("div", "serif", m, html); s.style.fontSize = size + "px"; s.style.paddingLeft = "10px"; s.style.paddingTop = size * 0.06 + "px";
+    if (color) s.style.color = color;
+    return s;
+  });
+}
+const headA = headline(world, ["Your growth is", "<i>leaking.</i>"]);
+const headB = headline(world, ["Find the gate", "that <i>leaks.</i>"]);
+
+const C = L.chart;
+const FUNNEL = [
+  { n: "Visit", v: 1906 }, { n: "Product", v: 1123 }, { n: "Cart", v: 300 }, { n: "Checkout", v: 170 }, { n: "Buy", v: 101 },
+];
+const barH = (i) => (C.maxH * FUNNEL[i].v) / FUNNEL[0].v;
+const barTop = (i) => C.base - barH(i);
+const barCx = (i) => C.x0 + i * C.step;
+const bars = FUNNEL.map((f, i) => {
+  const b = el("div", "bar", world);
+  b.style.left = barCx(i) - C.bw / 2 + "px"; b.style.top = barTop(i) + "px"; b.style.width = C.bw + "px"; b.style.height = barH(i) + "px";
+  const v = el("div", "val", world); v.style.width = "160px";
+  const l = el("div", "lab", world, f.n); l.style.width = "180px";
+  return { b, v, l };
+});
+const baseLine = el("div", "abs", world); baseLine.style.height = "2px"; baseLine.style.background = "var(--line)";
+baseLine.style.width = C.step * 4 + C.bw + 60 + "px";
+
+// The leak: between bar 1 (Product) and bar 2 (Cart).
+const LEAK = { x: (barCx(1) + barCx(2)) / 2, y: barTop(1) };
+const scan = el("div", "abs", world); scan.style.width = C.bw + 36 + "px"; scan.style.background = "rgba(29,26,22,0.06)"; scan.style.borderRadius = "18px";
+const bracket = el("div", "abs", world); bracket.style.width = "0"; bracket.style.borderLeft = "3px dashed var(--signal)"; bracket.style.height = barTop(2) - barTop(1) + "px";
+const leakPill = el("div", "pill leak", world, `<span class="tag">LEAK</span> Product → Cart <span class="mono">−73%</span>`);
+const btn = el("div", "pill btn", world, "Run a test <span style='font-size:26px'>→</span>");
+const drips = Array.from({ length: 22 }, () => el("div", "dot", world));
+const rnd = mulberry32(7);
+const dripData = drips.map((d, k) => { const s = 7 + rnd() * 8; d.style.width = d.style.height = s + "px"; d.style.background = "var(--signal)"; return { t0: 3.42 + k * 0.055 + rnd() * 0.04, vx: (rnd() - 0.5) * 70, vy: 40 + rnd() * 90, s, x: (rnd() - 0.5) * 10 }; });
+
+// Visitors: grey dots streaming in from the edges toward the bars.
+const vis = Array.from({ length: 22 }, (_, k) => {
+  const d = el("div", "dot", world); const s = 13 + rnd() * 7; d.style.width = d.style.height = s + "px"; d.style.background = "rgba(29,26,22,0.55)";
+  const ang = rnd() * Math.PI * 2; const R = Math.max(W, H) * 0.75;
+  const target = k < 11 ? 0 : k < 17 ? 1 : k < 20 ? 2 : k < 21 ? 3 : 4;
+  return { d, s, from: [W * 0.62 + Math.cos(ang) * R, H * 0.45 + Math.sin(ang) * R], to: [barCx(target) + (rnd() - 0.5) * C.bw * 0.6, barTop(target) - 10], t0: 0.25 + k * 0.07 + rnd() * 0.06, dur: 0.9 + rnd() * 0.3, h: 60 + rnd() * 160 };
+});
+
+/* ---------- Scene B: dark, the experiment ---------- */
+const sceneB = el("div", "abs", stage); sceneB.style.width = W + "px"; sceneB.style.height = H + "px"; sceneB.style.background = "var(--dark)";
+const headC = headline(sceneB, ["Test the fix.", "Ship the <i>winner.</i>"], "#f3efe8");
+const K = L.card;
+const card = el("div", "card", sceneB); card.style.width = K.w + "px"; card.style.height = K.h + "px";
+el("div", "abs", card, `<span style="font-size:26px;font-weight:500">Checkout button</span>`).style.cssText += "left:76px;top:30px;transform:none";
+const days = el("div", "dk-pill", card, "14 days"); days.style.right = "34px"; days.style.top = "32px";
+const tabs = el("div", "abs", card); tabs.style.cssText += `left:36px;top:96px;width:${K.w - 72}px;height:58px;border-radius:16px;background:rgba(255,255,255,0.06);transform:none`;
+const tabHi = el("div", "abs", tabs); tabHi.style.cssText += `top:5px;height:48px;width:${(K.w - 72 - 10) / 2}px;border-radius:12px;background:rgba(255,255,255,0.12)`;
+["Control", "Variant B"].forEach((n, i) => { const t = el("div", "abs", tabs, n); t.style.cssText += `left:${5 + i * ((K.w - 72 - 10) / 2)}px;top:5px;width:${(K.w - 72 - 10) / 2}px;height:48px;display:flex;align-items:center;justify-content:center;font-size:21px;transform:none;color:#d8d2c9`; });
+const lift = el("div", "abs", card); lift.style.cssText += "left:36px;top:180px;transform:none;display:flex;align-items:baseline;gap:12px";
+const liftNum = el("span", "", lift); liftNum.style.cssText = "font-size:96px;font-weight:500;letter-spacing:-0.03em;font-variant-numeric:tabular-nums";
+el("span", "", lift, "lift").style.cssText = "font-size:24px;color:#a8a097";
+const sure = el("div", "dk-pill", card, "96% sure"); sure.style.cssText += `right:34px;top:222px;color:var(--green);border-color:rgba(47,174,115,0.45);background:rgba(47,174,115,0.12);transform-origin:50% 50%`;
+const cbars = Array.from({ length: 11 }, (_, i) => { const b = el("div", "abs", card); const gap = 10; const bw = (K.w - 72 - gap * 10) / 11; b.style.cssText += `left:${36 + i * (bw + gap)}px;top:${K.h - 36 - 160}px;width:${bw}px;height:160px;border-radius:8px 8px 3px 3px;transform-origin:50% 100%;background:${i === 10 ? "var(--signal)" : "rgba(255,255,255,0.14)"}`; return b; });
+const CB = [12, 16, 22, 28, 35, 44, 54, 66, 80, 94, 112];
+const stamp = el("div", "stamp", sceneB, `<div style="font-size:20px;color:var(--muted)">From one fix</div><div style="font-size:88px;font-weight:500;letter-spacing:-0.03em;line-height:1.05;margin-top:6px">+214</div><div class="mono" style="font-size:20px;color:var(--muted)">orders / month</div>`);
+const sparks = Array.from({ length: 16 }, () => el("div", "dot", sceneB));
+const sparkData = sparks.map((d, k) => { const s = 8 + rnd() * 9; d.style.width = d.style.height = s + "px"; d.style.background = k % 3 === 0 ? "#f3efe8" : "var(--signal)"; const a = -Math.PI * (0.1 + rnd() * 0.8); const sp = 380 + rnd() * 420; return { t0: 6.6 + (k >= 9 ? 0.05 : 0), vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, s, edge: rnd() }; });
+
+/* ---------- Wipe planes and end card ---------- */
+const planes = [
+  { c: "var(--signal)", w: 0.16, d: 0.0 }, { c: "#f3a27c", w: 0.1, d: 0.06 }, { c: "var(--signal)", w: 2.0, d: 0.12 },
+].map((p) => { const e = el("div", "plane", stage); e.style.background = p.c; e.style.width = W * p.w + "px"; return { ...p, e }; });
+
+const endS = el("div", "abs", stage); endS.style.width = W + "px"; endS.style.height = H + "px"; endS.style.background = "var(--ivory)";
+el("div", "grid", endS);
+const endBox = el("div", "abs", endS); endBox.style.cssText += `width:${W}px;height:${H}px;display:flex;align-items:center;justify-content:center;flex-direction:column;transform:none`;
+const lock = el("div", "", endBox); lock.style.cssText = `display:flex;align-items:center;gap:${L.end === "row" ? 44 : 0}px;flex-direction:${L.end === "row" ? "row" : "column"}`;
+const logoSlot = el("div", "", lock); logoSlot.style.cssText = `width:${L.logo}px;height:${L.logo}px;position:relative;${L.end === "stack" ? "margin-bottom:40px" : ""}`;
+const wordMask = el("div", "", lock); wordMask.style.cssText = `overflow:hidden;padding:0 6px ${L.word * 0.12}px`;
+const word = el("div", "", wordMask, "SignalFlow"); word.style.cssText = `font-size:${L.word}px;font-weight:600;letter-spacing:-0.045em;line-height:1.05`;
+const tagMask = el("div", "", endBox); tagMask.style.cssText = `overflow:hidden;margin-top:${L.end === "row" ? 30 : 26}px;padding-bottom:10px`;
+const tag = el("div", "serif", tagMask, "Find where your <i>growth leaks.</i>"); tag.style.fontSize = (L.end === "row" ? 64 : 62) + "px";
+const sub = el("div", "eyebrow", endBox, "<b></b>Funnels · Experiments · Churn · Free, no login"); sub.style.cssText += `margin-top:${L.end === "row" ? 34 : 30}px;font-size:${L.end === "row" ? 21 : 19}px`;
+const logo = el("div", "logo", logoSlot); logo.style.cssText += `left:0;top:0;width:${L.logo}px;height:${L.logo}px`;
+const LB = [[5, 13, 6], [9.6, 10, 9], [14.2, 7, 12]].map(([x, y, h]) => { const b = el("div", "lb", logo); const k = L.logo / 24; b.style.cssText += `left:${x * k}px;top:${y * k}px;width:${2.6 * k}px;height:${h * k}px`; return b; });
+
+// Planes sit above the end card so the swap happens under full coverage.
+planes.forEach((p) => stage.appendChild(p.e));
+
+/* ---------- Pointer, wipe circle and the hero dot (always on top) ---------- */
+const pointer = el("div", "abs", stage, `<svg width="54" height="54" viewBox="0 0 24 24"><path d="M3 2 L3 19 L7.6 14.8 L10.6 21.6 L13.6 20.3 L10.6 13.6 L17 13.6 Z" fill="#1d1a16" stroke="#fff" stroke-width="1.4" stroke-linejoin="round"/></svg>`);
+const hero = el("div", "dot", stage); hero.style.background = "var(--signal)"; hero.style.width = hero.style.height = "100px"; hero.style.left = "-50px"; hero.style.top = "-50px";
+const heroRing = el("div", "dot", stage); heroRing.style.cssText += "width:100px;height:100px;left:-50px;top:-50px;border:3px solid var(--signal)";
+
+/* ---------- Measured anchors (fonts are loaded before this runs) ---------- */
+let A = {};
+function measure() {
+  const r = logoSlot.getBoundingClientRect();
+  const k = L.logo / 24;
+  A.logoDot = [r.left + 18.6 * k, r.top + 5.4 * k];
+  A.logoDotD = 3.8 * k;
+  const pr = leakPill.getBoundingClientRect(); A.pillW = pr.width;
+  const br = btn.getBoundingClientRect(); A.btnW = br.width; A.btnH = br.height;
+}
+
+/* ---------- Render one frame at time t (seconds). Pure function of t. ---------- */
+// Scene swap under the planes: the big plane covers the whole frame from about 7.84 s to 7.96 s.
+const SWAP = 7.9;
+function renderAt(t) {
+  /* Camera: start close on the signal dot, pull back. */
+  const P0 = [barCx(2) + 40, barTop(0) - 70];
+  const cam = smooth(seg(t, 0, 1.25));
+  const zs = lerp(3.2, 1, cam);
+  world.style.transformOrigin = `${P0[0]}px ${P0[1]}px`;
+  world.style.transform = `scale(${zs})`;
+
+  /* Scene visibility */
+  const wipeU = seg(t, 4.86, 5.4);
+  sceneA.style.display = t < 5.42 ? "block" : "none";
+  sceneB.style.display = t >= 4.86 && t < SWAP ? "block" : "none";
+  endS.style.display = t >= SWAP ? "block" : "none";
+
+  /* Eyebrow */
+  put(eyebrow, 0, (1 - out4(seg(t, 1.05, 1.5))) * 18, 1, out4(seg(t, 1.05, 1.5)));
+  eyebrow.style.transform = `translateY(${(1 - out4(seg(t, 1.05, 1.5))) * 18}px)`;
+
+  /* Headlines: clipped baselines */
+  const sz = L.head.size * 1.2;
+  headA.forEach((s, i) => { const inn = out4(seg(t, 1.2 + i * 0.1, 1.7 + i * 0.1)); const ex = smooth(seg(t, 2.5 + i * 0.06, 2.85 + i * 0.06)); s.style.transform = `translateY(${(1 - inn) * sz - ex * sz}px)`; });
+  headB.forEach((s, i) => { const inn = out4(seg(t, 2.72 + i * 0.1, 3.2 + i * 0.1)); s.style.transform = `translateY(${(1 - inn) * sz}px)`; });
+  headC.forEach((s, i) => { const inn = out4(seg(t, 5.5 + i * 0.1, 6.0 + i * 0.1)); s.style.transform = `translateY(${(1 - inn) * sz}px)`; });
+
+  /* Funnel bars rise, values count, labels settle */
+  bars.forEach(({ b, v, l }, i) => {
+    const u = seg(t, 1.3 + i * 0.07, 1.95 + i * 0.07);
+    const g = u === 0 ? 0 : over(u);
+    b.style.transform = `scaleY(${Math.max(0, g)})`;
+    b.style.opacity = u > 0 ? 1 : 0;
+    const dim = i === 2 || i === 1 ? 1 : lerp(1, 0.3, smooth(seg(t, 3.3, 3.6)));
+    b.style.background = i === 1 ? "var(--ink)" : `rgba(29,26,22,${0.82 * dim + 0.06})`;
+    const top = C.base - barH(i) * Math.max(0, g);
+    const vu = out4(seg(t, 1.5 + i * 0.07, 2.05 + i * 0.07));
+    v.textContent = fmt(FUNNEL[i].v * smooth(u));
+    put(v, barCx(i) - 80, top - 42 + (1 - vu) * 10, 1, vu * (i === 1 || i === 2 ? 1 : lerp(1, 0.45, smooth(seg(t, 3.3, 3.6)))));
+    put(l, barCx(i) - 90, C.base + 20 + (1 - vu) * 8, 1, vu);
+  });
+  put(baseLine, C.x0 - C.bw / 2 - 30, C.base, 1, smooth(seg(t, 1.2, 1.6)));
+
+  /* Visitors stream in along arcs and dissolve into the bars */
+  vis.forEach((p) => {
+    const u = seg(t, p.t0, p.t0 + p.dur);
+    if (u <= 0 || u >= 1) { p.d.style.opacity = 0; return; }
+    const e = smooth(u);
+    const [x, y] = arc(p.from, p.to, e, p.h);
+    const fade = 1 - smooth(seg(u, 0.85, 1));
+    put(p.d, x - p.s / 2, y - p.s / 2, lerp(1, 0.5, smooth(seg(u, 0.8, 1))), fade);
+  });
+
+  /* Scan finds the gate */
+  const su = smooth(seg(t, 2.75, 3.3));
+  const sx = lerp(barCx(0), LEAK.x, su);
+  const sTop = barTop(0) - 70;
+  scan.style.height = C.base - sTop + 20 + "px";
+  put(scan, sx - (C.bw + 36) / 2, sTop, 1, seg(t, 2.7, 2.8) * (1 - smooth(seg(t, 3.3, 3.7))) );
+
+  /* Bracket drops, pill stamps */
+  bracket.style.transformOrigin = "0 0";
+  put(bracket, LEAK.x - 1.5, LEAK.y, 1, seg(t, 3.3, 3.36), `scaleY(${out4(seg(t, 3.32, 3.6))})`);
+  bracket.style.transform = `translate(${LEAK.x - 1.5}px, ${LEAK.y}px) scaleY(${out4(seg(t, 3.32, 3.6))})`;
+  const pu = seg(t, 3.34, 3.56);
+  const ps = pu === 0 ? 0.6 : lerp(1.35, 1, over(pu));
+  const pillX = LEAK.x + 34, pillY = LEAK.y - 78;
+  leakPill.style.transformOrigin = "0% 50%";
+  put(leakPill, pillX, pillY, ps, smooth(seg(t, 3.34, 3.4)));
+
+  /* Button, pointer, press */
+  const bu = out4(seg(t, 3.86, 4.2));
+  const press = t < 4.75 ? 0 : t < 4.75 + 4 / 60 ? seg(t, 4.75, 4.75 + 4 / 60) : t < 4.75 + 7 / 60 ? 1 - 1.25 * seg(t, 4.75 + 4 / 60, 4.75 + 7 / 60) : -0.25 * (1 - smooth(seg(t, 4.75 + 7 / 60, 4.75 + 13 / 60)));
+  const bScale = 1 - 0.06 * press;
+  const btnX = pillX, btnY = pillY + 92;
+  put(btn, btnX, btnY + (1 - bu) * 16, bScale, bu);
+  const tip = [btnX + A.btnW * 0.58, btnY + A.btnH * 0.55];
+  const pIn = smooth(seg(t, 4.15, 4.72));
+  const pStart = [W + 80, H + 60];
+  const [px, py] = arc(pStart, tip, pIn, 90);
+  const pScale = 1 - 0.08 * Math.max(0, press);
+  pointer.style.display = t >= 4.15 && t < 5.42 ? "block" : "none";
+  pointer.style.transformOrigin = "6px 4px";
+  put(pointer, px - 6, py - 4, pScale, 1 - smooth(seg(t, 4.95, 5.12)));
+
+  /* Drips: physical particles from the leak */
+  dripData.forEach((p, k) => {
+    const dt = t - p.t0; const d = drips[k];
+    if (dt < 0 || dt > 1.1) { d.style.opacity = 0; return; }
+    const x = LEAK.x + p.x + p.vx * dt; const y = LEAK.y + 26 + p.vy * dt + 0.5 * 1500 * dt * dt;
+    put(d, x - p.s / 2, y - p.s / 2, 1, (1 - smooth(seg(dt, 0.6, 1.1))) * (1 - smooth(seg(y, C.base - 70, C.base - 10))) * 0.9);
+  });
+
+  /* Circle wipe from the pointer tip, radius to the farthest corner */
+  const maxR = Math.max(...[[0, 0], [W, 0], [0, H], [W, H]].map(([cx, cy]) => Math.hypot(cx - tip[0], cy - tip[1]))) + 4;
+  sceneB.style.clipPath = t < 5.4 ? `circle(${maxR * smooth(wipeU) * smooth(wipeU) + (wipeU > 0 ? 2 : 0)}px at ${tip[0]}px ${tip[1]}px)` : "none";
+
+  /* Scene B: card arrives, test result counts, stamp lands */
+  const cu = out4(seg(t, 5.42, 5.95));
+  const shake = t >= 6.6 && t < 6.85 ? Math.sin((t - 6.6) * 70) * 7 * (1 - seg(t, 6.6, 6.85)) : 0;
+  put(card, K.x, K.y + (1 - cu) * 60 + shake, lerp(0.96, 1, cu), cu);
+  const tu = smooth(seg(t, 5.72, 5.98));
+  tabHi.style.transform = `translateX(${5 + tu * ((K.w - 72 - 10) / 2)}px)`;
+  liftNum.textContent = "+" + (6.9 * out4(seg(t, 5.78, 6.32))).toFixed(1) + "%";
+  cbars.forEach((b, i) => { const u = seg(t, 5.8 + i * 0.04, 6.25 + i * 0.04); b.style.transform = `scaleY(${u === 0 ? 0.02 : (CB[i] / 112) * over(u)})`; });
+  const su2 = seg(t, 6.34, 6.52); sure.style.transform = `scale(${su2 === 0 ? 0.6 : over(su2)})`; sure.style.opacity = su2 > 0 ? 1 : 0;
+  const stU = seg(t, 6.5, 6.6); const stSet = seg(t, 6.6, 6.82);
+  const stS = t < 6.6 ? lerp(1.5, 1, smooth(stU)) : 1 - 0.05 * Math.sin(Math.PI * stSet) * (1 - stSet);
+  put(stamp, L.stamp.x, L.stamp.y, stS, smooth(seg(t, 6.5, 6.56)), `rotate(${lerp(-6, -2, smooth(stU))}deg)`);
+  stamp.style.transformOrigin = "50% 50%";
+  sparkData.forEach((p, k) => {
+    const dt = t - p.t0; const d = sparks[k];
+    if (dt < 0 || dt > 0.9) { d.style.opacity = 0; return; }
+    const ox = L.stamp.x + 20 + p.edge * 300, oy = L.stamp.y - 6;
+    const x = ox + p.vx * dt; const y = oy + p.vy * dt + 0.5 * 2200 * dt * dt;
+    put(d, x - p.s / 2, y - p.s / 2, 1, 1 - smooth(seg(dt, 0.45, 0.9)));
+  });
+
+  /* Planes: staggered diagonals carry the accent across */
+  planes.forEach((p) => {
+    const u = smooth(seg(t, 7.35 + p.d, 8.15 + p.d));
+    // Exit past the frame plus the skew of a 1.2H-tall slant, so nothing is cut while visible.
+    const x = lerp(-W * (p.w + 0.45), W + Math.tan((18 * Math.PI) / 180) * 1.2 * H + 20, u);
+    p.e.style.display = u > 0 && u < 1 ? "block" : "none";
+    p.e.style.transform = `translateX(${x}px) skewX(-18deg)`;
+  });
+
+  /* End card: logo assembles, wordmark and tagline reveal */
+  const lu = seg(t, 8.2, 8.55);
+  logo.style.transform = `scale(${lu === 0 ? 0.5 : lerp(0.5, 1, over(lu))})`;
+  logo.style.opacity = smooth(seg(t, 8.2, 8.28));
+  LB.forEach((b, i) => { const u = seg(t, 8.4 + i * 0.06, 8.7 + i * 0.06); b.style.transform = `scaleY(${u === 0 ? 0 : over(u)})`; });
+  word.style.transform = `translateY(${(1 - out4(seg(t, 9.0, 9.45))) * L.word * 1.2}px)`;
+  tag.style.transform = `translateY(${(1 - out4(seg(t, 9.15, 9.6))) * 90}px)`;
+  const sbu = out4(seg(t, 9.35, 9.75)); sub.style.opacity = sbu; sub.style.transform = `translateY(${(1 - sbu) * 14}px)`;
+
+  /* Hero dot: the one object tracked from first frame to last */
+  const leakScreen = [LEAK.x, LEAK.y];
+  const bar1Top = [barCx(1) + C.bw / 2 - 6, barTop(1) + 4];
+  const cardDot = [K.x + 46, K.y + 47];
+  let pos, d = 30, alpha = 1, ring = 0;
+  if (t < 1.2) {
+    const wp = [P0[0], P0[1]];
+    pos = [lerp(wp[0], wp[0], 0), wp[1]];
+    pos = [(pos[0] - P0[0]) * zs + P0[0], (pos[1] - P0[1]) * zs + P0[1]];
+    d = 30 * zs * lerp(0.82, 1, out4(seg(t, 0, 0.18)));
+    ring = seg(t, 0.05, 0.75);
+  } else if (t < 2.75) {
+    pos = arc(P0, bar1Top, smooth(seg(t, 1.25, 1.92)), 120);
+    ring = seg(t, 1.92, 2.6);
+  } else if (t < 5.0) {
+    pos = arc(bar1Top, leakScreen, smooth(seg(t, 2.75, 3.3)), 40);
+    ring = t > 3.3 ? ((t - 3.3) % 0.8) / 0.8 : 0;
+  } else if (t < SWAP) {
+    pos = arc(leakScreen, cardDot, smooth(seg(t, 5.0, 5.7)), 160);
+    d = lerp(30, 18, smooth(seg(t, 5.0, 5.7)));
+    ring = t > 5.8 ? ((t - 5.8) % 1.0) / 1.0 : 0;
+    alpha = 1 - smooth(seg(t, 7.5, 7.7));
+  } else {
+    const startEnd = cardDot;
+    pos = arc(startEnd, A.logoDot, smooth(seg(t, 8.6, 8.95)), -60);
+    d = lerp(26, A.logoDotD, smooth(seg(t, 8.6, 8.95)));
+    alpha = smooth(seg(t, 8.45, 8.62));
+    const seat = seg(t, 8.95, 9.17); d *= 1 + 0.18 * Math.sin(Math.PI * seat) * (1 - seat);
+  }
+  put(hero, pos[0], pos[1], d / 100, alpha);
+  const rs = d / 100 * (1 + ring * 1.6);
+  put(heroRing, pos[0], pos[1], rs, alpha * (ring > 0 && ring < 1 ? (1 - ring) * 0.55 : 0));
+  heroRing.style.borderWidth = 3 / Math.max(0.2, rs) + "px";
+}
+
+window.renderAt = renderAt;
+document.fonts.ready.then(async () => {
+  await Promise.all(["400 20px Geist", "400 20px 'Geist Mono'", "400 40px 'Instrument Serif'", "italic 400 40px 'Instrument Serif'"].map((f) => document.fonts.load(f)));
+  measure();
+  const q = params.get("t");
+  renderAt(q ? Number(q) : 0);
+  window.ready = true;
+});
+</script>
+</body>
+</html>
