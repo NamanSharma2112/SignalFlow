@@ -5,6 +5,7 @@ import { LeakBenchFigure } from "@/components/figures/leak-bench/figure";
 import { BIGGEST, CONVERTED, GATES, pct, per100 } from "@/components/figures/leak-bench/model";
 import { Button } from "@/components/ui/button";
 import { BlueprintComposer } from "./blueprint-composer";
+import { FeatureBento } from "./feature-bento";
 import { Rule, SectionHead } from "./frame";
 import { ModuleTabs } from "./module-tabs";
 import { Reveal } from "./reveal";
@@ -103,6 +104,18 @@ export function LandingPage() {
         </div>
         <Rule />
       </div>
+    </section>
+
+    {/* Feature bento */}
+    <section id="features" className="relative scroll-mt-20 pt-16">
+      <Reveal>
+        <SectionHead pill="Features" title={<>The whole growth loop, <em className="text-signal">in one place</em>.</>}>
+          From the first visit to the customer you are about to lose, every number is live and already worked out.
+        </SectionHead>
+      </Reveal>
+      <Reveal className="mt-12" delay={0.05}>
+        <FeatureBento />
+      </Reveal>
     </section>
 
     {/* Anatomy of a funnel */}
