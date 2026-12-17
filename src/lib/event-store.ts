@@ -9,6 +9,7 @@
  *   memory, so the live feed only sees the events its own instance received.
  */
 import { createClient, type Client } from "@libsql/client";
+import type { EcomItem, Ecommerce } from "./ga4-ecommerce.ts";
 
 export interface TrackedEvent {
   id: string;
@@ -26,6 +27,10 @@ export interface TrackedEvent {
   props: Record<string, string | number | boolean>;
   ts: number;
   receivedAt: number;
+  /** GA4-style ecommerce object, when the event carried one. */
+  ecommerce?: Ecommerce;
+  /** Property names whose values were removed at ingestion because they looked like personal data. */
+  redacted?: string[];
 }
 
 /** Memory fallback only; with Turso every event is kept. */
@@ -35,6 +40,56 @@ const buffer: TrackedEvent[] = (g.__sfEvents ??= []);
 
 const str = (v: unknown, max: number) => (typeof v === "string" ? v.slice(0, max) : "");
 
+/* ---------------- personal data ---------------- */
+
+const EMAIL = /[^\s@/?#]+@[^\s@/?#]+\.[a-z]{2,}/i;
+const PII_KEY = /(e-?mail|phone|mobile|tel$|^tel|first_?name|last_?name|full_?name|address|password|passwd|card|cvv|aadhaar|pan_?number|dob|birth)/i;
+
+/** True when a key or value looks like personal data the tracker must not keep. */
+export function looksPersonal(key: string, value: unknown) {
+  return PII_KEY.test(key) || (typeof value === "string" && EMAIL.test(value));
+}
+
+const num = (v: unknown) => (typeof v === "number" && Number.isFinite(v) ? v : undefined);
+const s100 = (v: unknown) => (typeof v === "string" && v ? v.slice(0, 100) : undefined);
+
+function normaliseEcommerce(raw: unknown): Ecommerce | undefined {
+  if (!raw || typeof raw !== "object") return undefined;
+  const r = raw as Record<string, unknown>;
+  const e: Ecommerce = {
+    currency: s100(r.currency)?.slice(0, 8),
+    value: num(r.value),
+    transaction_id: s100(r.transaction_id),
+    tax: num(r.tax),
+    shipping: num(r.shipping),
+    coupon: s100(r.coupon),
+    shipping_tier: s100(r.shipping_tier),
+    payment_type: s100(r.payment_type),
+  };
+  if (Array.isArray(r.items)) {
+    e.items = r.items.slice(0, 25).flatMap((it): EcomItem[] => {
+      if (!it || typeof it !== "object") return [];
+      const i = it as Record<string, unknown>;
+      return [
+        {
+          item_id: s100(i.item_id),
+          item_name: s100(i.item_name),
+          item_brand: s100(i.item_brand),
+          item_category: s100(i.item_category),
+          item_variant: s100(i.item_variant),
+          price: num(i.price),
+          quantity: num(i.quantity),
+          discount: num(i.discount),
+          index: num(i.index),
+        },
+      ];
+    });
+  }
+  // Drop undefined keys so the stored payload is exactly what was sent.
+  const clean = JSON.parse(JSON.stringify(e)) as Ecommerce;
+  return Object.keys(clean).length ? clean : undefined;
+}
+
 /** Validate and normalise an untrusted payload. Returns null if unusable. */
 export function normalise(raw: unknown, country: string): TrackedEvent | null {
   if (!raw || typeof raw !== "object") return null;
@@ -43,8 +98,13 @@ export function normalise(raw: unknown, country: string): TrackedEvent | null {
   if (!/^[a-zA-Z0-9_.:-]{1,64}$/.test(name)) return null;
 
   const props: TrackedEvent["props"] = {};
+  const redacted: string[] = [];
   if (r.props && typeof r.props === "object") {
     for (const [k, v] of Object.entries(r.props as Record<string, unknown>).slice(0, 20)) {
+      if (looksPersonal(k, v)) {
+        redacted.push(k.slice(0, 40));
+        continue;
+      }
       if (typeof v === "string") props[k.slice(0, 40)] = v.slice(0, 200);
       else if (typeof v === "number" && Number.isFinite(v)) props[k.slice(0, 40)] = v;
       else if (typeof v === "boolean") props[k.slice(0, 40)] = v;
@@ -57,6 +117,13 @@ export function normalise(raw: unknown, country: string): TrackedEvent | null {
       if (typeof v === "string" && v) utm[k] = v.slice(0, 100);
     }
   }
+  const ecommerce = normaliseEcommerce(r.ecommerce);
+  // Older dashboards read revenue from props; mirror the purchase value there.
+  if (ecommerce?.value !== undefined && props.value === undefined) props.value = ecommerce.value;
+  // Never keep query strings or emails in the page path.
+  const rawPath = (str(r.path, 300) || "/").split("?")[0];
+  const path = EMAIL.test(rawPath) ? "/[redacted]" : rawPath;
+
   const now = Date.now();
   const ts = typeof r.ts === "number" && Math.abs(r.ts - now) < 86_400_000 ? r.ts : now;
   return {
@@ -65,7 +132,7 @@ export function normalise(raw: unknown, country: string): TrackedEvent | null {
     name,
     visitor: str(r.visitor, 40),
     session: str(r.session, 40),
-    path: str(r.path, 300) || "/",
+    path,
     title: str(r.title, 120),
     referrer: str(r.referrer, 300),
     utm,
@@ -75,6 +142,8 @@ export function normalise(raw: unknown, country: string): TrackedEvent | null {
     props,
     ts,
     receivedAt: now,
+    ...(ecommerce ? { ecommerce } : {}),
+    ...(redacted.length ? { redacted } : {}),
   };
 }
 
@@ -110,6 +179,9 @@ function db() {
         "create index if not exists events_site_ts on events (site, ts)",
       ],
       "write",
+    ).then(() =>
+      // Added after the first release; fails harmlessly once the column exists.
+      client.execute("alter table events add column extra text not null default '{}'").catch(() => undefined),
     );
     // A failed setup must be retried on the next request, not cached forever.
     ready.catch(() => delete dbg.__sfDb);
@@ -128,8 +200,8 @@ export async function storeEvent(e: TrackedEvent) {
     const { client, ready } = db();
     await ready;
     await client.execute({
-      sql: "insert into events (id, site, name, visitor, session, path, title, referrer, utm, screen, lang, country, props, ts, received_at) values (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
-      args: [e.id, e.site, e.name, e.visitor, e.session, e.path, e.title, e.referrer, JSON.stringify(e.utm), e.screen, e.lang, e.country, JSON.stringify(e.props), e.ts, e.receivedAt],
+      sql: "insert into events (id, site, name, visitor, session, path, title, referrer, utm, screen, lang, country, props, ts, received_at, extra) values (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+      args: [e.id, e.site, e.name, e.visitor, e.session, e.path, e.title, e.referrer, JSON.stringify(e.utm), e.screen, e.lang, e.country, JSON.stringify(e.props), e.ts, e.receivedAt, JSON.stringify({ ecommerce: e.ecommerce, redacted: e.redacted })],
     });
   } catch {
     // Never fail collection because the database is down; keep it in memory instead.
@@ -138,10 +210,19 @@ export async function storeEvent(e: TrackedEvent) {
   }
 }
 
-export async function recentEvents(since = 0, site?: string): Promise<TrackedEvent[]> {
+function parseExtra(v: unknown): Pick<TrackedEvent, "ecommerce" | "redacted"> {
+  try {
+    const x = JSON.parse(String(v ?? "{}")) as Pick<TrackedEvent, "ecommerce" | "redacted">;
+    return { ...(x.ecommerce ? { ecommerce: x.ecommerce } : {}), ...(x.redacted?.length ? { redacted: x.redacted } : {}) };
+  } catch {
+    return {};
+  }
+}
+
+export async function recentEvents(since = 0, site?: string, visitor?: string): Promise<TrackedEvent[]> {
   const mem = () =>
     buffer
-      .filter((e) => e.receivedAt > since && (!site || e.site === site))
+      .filter((e) => e.receivedAt > since && (!site || e.site === site) && (!visitor || e.visitor === visitor))
       .slice(-100)
       .reverse();
   if (!hasDb()) return mem();
@@ -149,8 +230,8 @@ export async function recentEvents(since = 0, site?: string): Promise<TrackedEve
     const { client, ready } = db();
     await ready;
     const rs = await client.execute({
-      sql: `select * from events where received_at > ? ${site ? "and site = ?" : ""} order by received_at desc limit 100`,
-      args: site ? [since, site] : [since],
+      sql: `select * from events where received_at > ? ${site ? "and site = ?" : ""} ${visitor ? "and visitor = ?" : ""} order by received_at desc limit 100`,
+      args: [since, ...(site ? [site] : []), ...(visitor ? [visitor] : [])],
     });
     return rs.rows.map((r) => ({
       id: String(r.id),
@@ -168,6 +249,7 @@ export async function recentEvents(since = 0, site?: string): Promise<TrackedEve
       props: JSON.parse(String(r.props)),
       ts: Number(r.ts),
       receivedAt: Number(r.received_at),
+      ...parseExtra(r.extra),
     }));
   } catch {
     return mem();

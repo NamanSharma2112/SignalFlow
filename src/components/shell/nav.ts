@@ -5,6 +5,7 @@ import {
   Filter,
   Lightbulb,
   LayoutDashboard,
+  Microscope,
   Megaphone,
   Radio,
   ShieldAlert,
@@ -21,7 +22,8 @@ export interface NavItem {
 
 export const NAV: NavItem[] = [
   { href: "/overview", label: "Growth overview", icon: LayoutDashboard, shortcut: "G O", description: "How is my business growing?" },
-  { href: "/tracker", label: "Measurement lab", icon: Activity, shortcut: "G T", description: "Install tracking, inspect events and check they fire correctly." },
+  { href: "/lab", label: "Measurement lab", icon: Microscope, shortcut: "G L", description: "GA4 ecommerce events, dataLayer, event inspector and tracking QA." },
+  { href: "/tracker", label: "Tracker setup", icon: Activity, shortcut: "G T", description: "Install the tracker on your site and watch events arrive." },
   { href: "/funnels", label: "Funnel explorer", icon: Filter, shortcut: "G F", description: "Where do people drop off?" },
   { href: "/campaigns", label: "Campaigns", icon: Megaphone, shortcut: "G C", description: "Which channels bring results, not just clicks?" },
   { href: "/experiments", label: "Experiment studio", icon: FlaskConical, shortcut: "G E", description: "What should we test next?" },

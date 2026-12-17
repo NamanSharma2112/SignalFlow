@@ -9,6 +9,7 @@
 import type { Campaign } from "@/lib/data";
 import type { TemplateDef } from "@/lib/templates";
 import type { EventRow } from "@/lib/event-store";
+import { LEGACY_NAMES } from "../ga4-ecommerce.ts";
 
 export const HISTORY_DAYS = 180;
 const DAY = 86_400_000;
@@ -148,6 +149,11 @@ export function aggregate(
   const firstDay = today - HISTORY_DAYS + 1;
   const windowStart = today - days + 1;
   const stageOf = new Map(t.funnel.map((s, i) => [s.event, i]));
+  // GA4 recommended names count toward the same stages as SignalFlow's custom ones.
+  for (const [legacy, ga4] of Object.entries(LEGACY_NAMES)) {
+    const i = stageOf.get(legacy);
+    if (i !== undefined && !stageOf.has(ga4)) stageOf.set(ga4, i);
+  }
   const nStages = t.funnel.length;
   const lastStage = nStages - 1;
 

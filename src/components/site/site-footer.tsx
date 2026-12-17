@@ -17,7 +17,8 @@ const COLUMNS = [
     links: [
       { href: "/overview", label: "Live demo" },
       { href: "/analytics", label: "Google Analytics" },
-      { href: "/tracker", label: "Measurement lab" },
+      { href: "/lab", label: "Measurement lab" },
+      { href: "/tracker", label: "Tracker setup" },
       { href: "/start", label: "Get started" },
     ],
   },

@@ -72,7 +72,7 @@ export function LandingPage() {
           </Link>
         </Button>
         <Button asChild size="lg" variant="outline" className="rounded-full bg-card px-5">
-          <Link href="/tracker">Inspect tracking events</Link>
+          <Link href="/lab">Inspect tracking events</Link>
         </Button>
         <Button asChild size="lg" variant="ghost" className="rounded-full px-5">
           <Link href="/overview">Growth dashboard</Link>
