@@ -63,7 +63,7 @@ export function DataSourcePicker() {
           aria-label={live ? `Data source: live, ${live}` : "Data source: sample data"}
         >
           <span className={cn("size-1.5 rounded-full", live ? "bg-chart-positive" : "bg-chart-5")} aria-hidden />
-          <span className="max-w-[9rem] truncate">{live ? `Live · ${live}` : "Sample data"}</span>
+          <span className="max-w-[9rem] truncate">{live ? `Live · ${live}` : "Demo data"}</span>
           <ChevronDown className="size-3.5 opacity-60" />
         </Button>
       </PopoverTrigger>
@@ -75,7 +75,7 @@ export function DataSourcePicker() {
           </p>
         </div>
         <ul className="max-h-64 overflow-y-auto p-1" role="listbox" aria-label="Data source">
-          <Option selected={!live} onClick={() => choose(null)} icon={<Database className="size-4" />} title="Sample data" detail="Generated, for exploring the product" />
+          <Option selected={!live} onClick={() => choose(null)} icon={<Database className="size-4" />} title="Demo workspace" detail="Synthetic dataset, for exploring the product" />
           {sites === null ? (
             <li className="flex items-center gap-2 px-3 py-2 text-xs text-muted-foreground">
               <ThinkingOrb state="searching" size={20} aria-label="Loading sites" /> Looking for tracked sites…
@@ -149,7 +149,26 @@ function Option({ selected, onClick, icon, title, detail }: { selected: boolean;
 /** Shown above dashboard pages in live mode: what the numbers cover, and what they can't. */
 export function LiveBanner() {
   const { live, t } = useDataset();
-  if (!live) return null;
+  if (!live) {
+    return (
+      <Bar tone="demo">
+        <span className="shrink-0 rounded border border-dashed border-foreground/25 px-1.5 py-px font-mono text-[10px] font-semibold tracking-wide text-foreground">
+          DEMO DATA
+        </span>
+        <span>
+          <b>{t.label} workspace</b> · last 30 days · synthetic dataset. These numbers are generated, not from a real site.{" "}
+          <Link href="/tracker" className="underline underline-offset-2">
+            Connect your website
+          </Link>{" "}
+          or{" "}
+          <Link href="/analytics" className="underline underline-offset-2">
+            Google Analytics
+          </Link>{" "}
+          to see your own.
+        </span>
+      </Bar>
+    );
+  }
   const { state, site } = live;
   const data = state.data;
 
@@ -173,7 +192,9 @@ export function LiveBanner() {
   const filled = data.unmeasured.find((u) => u.filledFrom === "next");
   return (
     <Bar>
-      <span className="size-1.5 shrink-0 rounded-full bg-chart-positive" aria-hidden />
+      <span className="shrink-0 rounded border border-chart-positive/40 px-1.5 py-px font-mono text-[10px] font-semibold tracking-wide text-foreground">
+        CONNECTED · WEBSITE TRACKING
+      </span>
       <span>
         Live from <b>{site}</b>: {fmtNumber(data.sessions)} visits, {fmtNumber(data.events)} events
         {data.lastEventAt ? `, last ${ago(data.lastEventAt)}` : ""}.
@@ -212,10 +233,15 @@ export function LiveBanner() {
   );
 }
 
-function Bar({ children }: { children: React.ReactNode }) {
+function Bar({ children, tone = "live" }: { children: React.ReactNode; tone?: "live" | "demo" }) {
   return (
     <div className="mx-auto w-full max-w-[1400px] px-4 pt-4 md:px-8" role="status">
-      <div className="flex items-start gap-2 rounded-lg border border-chart-positive/30 bg-chart-positive/5 px-3 py-2 text-xs leading-relaxed text-muted-foreground [&_b]:font-medium [&_b]:text-foreground">
+      <div
+        className={cn(
+          "flex items-start gap-2 rounded-lg border px-3 py-2 text-xs leading-relaxed text-muted-foreground [&_b]:font-medium [&_b]:text-foreground",
+          tone === "demo" ? "border-dashed border-foreground/20 bg-muted/40" : "border-chart-positive/30 bg-chart-positive/5",
+        )}
+      >
         {children}
       </div>
     </div>

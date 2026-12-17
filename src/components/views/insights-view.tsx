@@ -9,7 +9,7 @@ import { useDataset } from "@/hooks/use-dataset";
 import { generateInsights, type InsightKind } from "@/lib/insights";
 
 export function InsightsView() {
-  const { t, current, previous, posts, experiments, days } = useDataset();
+  const { t, current, previous, posts, experiments, days, live } = useDataset();
   const [kind, setKind] = useState<InsightKind | "all">("all");
   const all = useMemo(
     () => generateInsights(t, current, previous, posts, experiments),
@@ -41,7 +41,7 @@ export function InsightsView() {
             animate={{ opacity: 1, y: 0 }}
             transition={{ type: "spring", duration: 0.4, bounce: 0, delay: Math.min(idx, 6) * 0.05 }}
           >
-            <InsightCard insight={i} />
+            <InsightCard insight={i} sample={!live} />
           </motion.div>
         ))}
         {!list.length && <p className="text-sm text-muted-foreground">Nothing in this category for the selected period.</p>}

@@ -21,6 +21,8 @@ import {
 } from "lucide-react";
 import { AnimatePresence, motion, useInView, useReducedMotion } from "motion/react";
 import { useEffect, useRef, useState } from "react";
+import { fmtRate, funnelSteps } from "@/lib/funnel-math";
+import { analyse, type Verdict } from "@/lib/stats";
 import { cn } from "@/lib/utils";
 
 /* ------------------------------------------------------------------ */
@@ -31,6 +33,15 @@ const SPRING = { type: "spring", duration: 0.5, bounce: 0 } as const;
 
 /** Trig output differs in the last bits between server and browser; round it so hydration matches. */
 const r2 = (n: number) => Math.round(n * 100) / 100;
+
+/** Marks a card as illustrative so sample values are never read as someone's real data. */
+function DemoTag() {
+  return (
+    <span className="rounded-md border border-dashed border-foreground/20 px-1.5 py-0.5 font-mono text-[9px] font-semibold tracking-wide text-muted-foreground">
+      SAMPLE
+    </span>
+  );
+}
 
 /** Runs `tick` every `ms` while the element is on screen and motion is allowed. */
 function useTicker(ref: React.RefObject<Element | null>, ms: number, tick: () => void) {
@@ -213,26 +224,33 @@ function ChannelVisual() {
 /* 2. The leak, found for you                                          */
 /* ------------------------------------------------------------------ */
 
-const GATES_DEMO = [
-  { from: "Landing", to: "Product", sub: "1,906 sessions", rate: "58.9%", delta: "+2.1" },
-  { from: "Product", to: "Cart", sub: "1,123 sessions", rate: "26.7%", delta: "−18.4", leak: true },
-  { from: "Cart", to: "Checkout", sub: "300 sessions", rate: "56.7%", delta: "−4.0" },
-  { from: "Checkout", to: "Purchase", sub: "170 sessions", rate: "59.4%", delta: "+1.2" },
+// Illustrative counts. Every rate, loss and the leak itself are derived from
+// these in code (see lib/funnel-math), never typed in by hand.
+const STAGES_DEMO = [
+  { name: "Landing", count: 1906 },
+  { name: "Product", count: 1123 },
+  { name: "Cart", count: 300 },
+  { name: "Checkout", count: 170 },
+  { name: "Purchase", count: 101 },
 ];
-const LEAK = GATES_DEMO.findIndex((g) => g.leak);
+const FUNNEL_DEMO = funnelSteps(STAGES_DEMO);
+const GATES_DEMO = FUNNEL_DEMO.steps;
+const LEAK = FUNNEL_DEMO.biggestLeak;
+const fmtN = (n: number | null) => (n == null ? "—" : n.toLocaleString("en-US"));
 
 function LeakVisual() {
   const ref = useRef<HTMLDivElement>(null);
-  // 0..3 = scanning that row; 4..6 = holding on the leak.
+  // 0..3 = scanning that row; 4..7 = holding on the leak.
   const [phase, setPhase] = useState(LEAK);
   const { reduce } = useTicker(ref, 650, () => setPhase((p) => (p + 1) % 8));
   const scanning = !reduce && phase < GATES_DEMO.length;
   const row = scanning ? phase : LEAK;
   const found = !scanning;
+  const leak = GATES_DEMO[LEAK];
 
   return (
     <div ref={ref} className="relative flex h-full w-full items-start justify-center pt-4">
-      <Panel className="w-[300px] overflow-hidden">
+      <Panel className="w-[320px] overflow-hidden">
         <div className="flex items-center justify-between border-b px-3 py-2.5">
           <span className="flex items-center gap-2 text-[12px] font-medium">
             <span className="grid size-5 place-items-center rounded-full bg-signal/15 text-signal">
@@ -247,12 +265,17 @@ function LeakVisual() {
               animate={scanning ? { rotate: 360 } : { rotate: 0, opacity: 0 }}
               transition={scanning ? { repeat: Infinity, duration: 0.8, ease: "linear" } : { duration: 0.2 }}
             />
-            <Pill>4 gates</Pill>
+            <DemoTag />
           </span>
+        </div>
+        <div className="flex items-center justify-between px-4 pt-2 font-mono text-[9px] tracking-wide text-muted-foreground uppercase">
+          <span>Step · sessions</span>
+          <span>Step rate · lost</span>
         </div>
         <div className="relative p-1.5">
           {GATES_DEMO.map((g, i) => {
             const on = i === row;
+            const isLeak = i === LEAK;
             return (
               <div key={g.from} className="relative flex items-center gap-3 rounded-lg px-2.5 py-2">
                 {on ? (
@@ -272,11 +295,13 @@ function LeakVisual() {
                   <span className="block truncate text-[12px] font-medium">
                     {g.from} → {g.to}
                   </span>
-                  <span className="block font-mono text-[10px] text-muted-foreground">{g.sub}</span>
+                  <span className="block font-mono text-[10px] text-muted-foreground">
+                    {fmtN(g.fromCount)} → {fmtN(g.toCount)}
+                  </span>
                 </span>
-                <span className={cn("relative font-mono text-[12px]", found && g.leak && "text-signal")}>{g.rate}</span>
-                <span className="relative w-[52px] text-right">
-                  {found && g.leak ? (
+                <span className={cn("relative font-mono text-[12px]", found && isLeak && "text-signal")}>{fmtRate(g.rate)}</span>
+                <span className="relative w-[46px] text-right">
+                  {found && isLeak ? (
                     <motion.span
                       initial={{ opacity: 0, scale: 0.8 }}
                       animate={{ opacity: 1, scale: 1 }}
@@ -286,7 +311,7 @@ function LeakVisual() {
                       LEAK
                     </motion.span>
                   ) : (
-                    <span className="rounded bg-muted px-1.5 py-0.5 font-mono text-[9px] text-muted-foreground">{g.delta}</span>
+                    <span className="rounded bg-muted px-1.5 py-0.5 font-mono text-[9px] text-muted-foreground">−{fmtN(g.lost)}</span>
                   )}
                 </span>
               </div>
@@ -296,21 +321,23 @@ function LeakVisual() {
       </Panel>
 
       <AnimatePresence>
-        {found ? (
+        {found && leak ? (
           <motion.div
             key="callout"
             initial={{ opacity: 0, x: -8, scale: 0.96 }}
             animate={{ opacity: 1, x: 0, scale: 1 }}
             exit={{ opacity: 0, x: -6, scale: 0.98 }}
             transition={SPRING}
-            className="absolute top-[118px] right-1 sm:right-2 lg:right-4"
+            className="absolute top-[140px] right-1 sm:right-2 lg:right-4"
           >
             <Panel className="w-[150px] p-2.5">
-              <p className="text-[10px] text-muted-foreground">Fix this gate</p>
+              <p className="text-[10px] text-muted-foreground">Most sessions lost</p>
               <p className="mt-0.5 flex items-center gap-1.5 text-[18px] font-medium tracking-tight">
-                <ShoppingCart className="size-3.5 text-signal" /> +214
+                <ShoppingCart className="size-3.5 text-signal" /> {fmtN(leak.lost)}
               </p>
-              <p className="font-mono text-[10px] text-muted-foreground">orders / month</p>
+              <p className="font-mono text-[10px] text-muted-foreground">
+                of {fmtN(leak.fromCount)} at {leak.from.toLowerCase()}
+              </p>
             </Panel>
           </motion.div>
         ) : null}
@@ -323,71 +350,100 @@ function LeakVisual() {
 /* 3. Experiments with the math done                                   */
 /* ------------------------------------------------------------------ */
 
-const VARIANTS = [
-  { name: "Control", lift: "+0.0", conf: "—", bars: [10, 12, 11, 13, 12, 12, 13, 12, 13, 12, 13] },
-  { name: "Variant B", lift: "+6.9", conf: "96% sure", bars: [10, 14, 18, 22, 27, 33, 40, 47, 55, 62, 72], best: true },
-  { name: "Variant C", lift: "+2.3", conf: "71% sure", bars: [10, 12, 15, 16, 19, 21, 22, 24, 26, 27, 29] },
-];
+// Illustrative tests. The verdict, interval and p-value come from the same
+// two-proportion z-test the Experiments page uses (lib/stats), so the card
+// can say "Inconclusive" or "Needs more data" as readily as "Winner".
+const TESTS_DEMO = [
+  { name: "Checkout button", metric: "Purchase", a: { visitors: 4820, conversions: 386 }, b: { visitors: 4790, conversions: 445 } },
+  { name: "Product photos", metric: "Add to cart", a: { visitors: 6000, conversions: 2400 }, b: { visitors: 6000, conversions: 2460 } },
+  { name: "Free-shipping bar", metric: "Purchase", a: { visitors: 1200, conversions: 96 }, b: { visitors: 1190, conversions: 109 } },
+].map((t) => ({ ...t, r: analyse({ name: "Control", ...t.a }, { name: "Variant", ...t.b }) }));
+
+const VERDICT_LABEL: Record<Verdict, string> = {
+  winner: "Variant wins",
+  loser: "Variant loses",
+  inconclusive: "Inconclusive",
+  "needs-data": "Needs more data",
+};
+
+const pct1 = (v: number) => `${(v * 100).toFixed(1)}%`;
+const pts = (v: number) => `${v >= 0 ? "+" : "−"}${Math.abs(v * 100).toFixed(2)}`;
+const pFmt = (p: number) => (p < 0.001 ? "< 0.001" : p.toFixed(3));
 
 function ExperimentVisual() {
   const ref = useRef<HTMLDivElement>(null);
-  const [v, setV] = useState(1);
-  useTicker(ref, 2600, () => setV((x) => (x + 1) % VARIANTS.length));
-  const cur = VARIANTS[v];
+  const [v, setV] = useState(0);
+  useTicker(ref, 3400, () => setV((x) => (x + 1) % TESTS_DEMO.length));
+  const t = TESTS_DEMO[v];
+  const { r } = t;
+  const sig = r.verdict === "winner" || r.verdict === "loser";
 
   return (
     <div ref={ref} className="flex h-full w-full items-start justify-center pt-4">
-      <Panel className="w-[250px] p-3">
+      <Panel className="w-[262px] p-3">
         <div className="flex items-center justify-between">
           <span className="flex items-center gap-2 text-[12px] font-medium">
-            <FlaskConical className="size-3.5 text-signal" /> Checkout button
+            <FlaskConical className="size-3.5 text-signal" /> {t.name}
           </span>
-          <Pill>14 days</Pill>
+          <DemoTag />
         </div>
-        <div className="mt-3 grid grid-cols-3 rounded-lg bg-muted/70 p-0.5 text-[10px]">
-          {VARIANTS.map((x, i) => (
-            <span key={x.name} className="relative rounded-md py-1 text-center">
-              {i === v ? (
-                <motion.span layoutId="variant-tab" transition={SPRING} className="absolute inset-0 rounded-md bg-card shadow-sm" />
-              ) : null}
-              <span className={cn("relative", i === v ? "text-foreground" : "text-muted-foreground")}>{x.name}</span>
-            </span>
-          ))}
-        </div>
-        <div className="mt-4 flex items-end justify-between">
-          <span className="flex items-baseline gap-1">
-            <AnimatePresence mode="popLayout" initial={false}>
-              <motion.span
-                key={cur.lift}
-                initial={{ opacity: 0, y: 8, filter: "blur(2px)" }}
-                animate={{ opacity: 1, y: 0, filter: "blur(0px)" }}
-                exit={{ opacity: 0, y: -8, filter: "blur(2px)" }}
-                transition={SPRING}
-                className="text-[28px] font-medium tracking-tight tabular-nums"
-              >
-                {cur.lift}%
-              </motion.span>
-            </AnimatePresence>
-            <span className="text-[11px] text-muted-foreground">lift</span>
-          </span>
-          <Pill className={cn(cur.best && "border-emerald-500/30 bg-emerald-500/10 text-emerald-600 dark:text-emerald-400")}>
-            {cur.conf}
-          </Pill>
-        </div>
-        <p className="mt-2 font-mono text-[10px] text-muted-foreground">{cur.best ? "Winner" : "Confidence over time"}</p>
-        <div className="mt-1 border-t border-dashed" />
-        <div className="mt-2 flex h-[86px] items-end gap-1">
-          {cur.bars.map((h, i) => (
-            <motion.span
-              key={i}
-              className={cn("flex-1 origin-bottom rounded-t-sm", i === cur.bars.length - 1 ? "bg-foreground/55" : "bg-foreground/12")}
-              style={{ height: "100%" }}
-              initial={false}
-              animate={{ scaleY: h / 72 }}
-              transition={{ ...SPRING, delay: i * 0.03 }}
-            />
-          ))}
-        </div>
+        <AnimatePresence mode="popLayout" initial={false}>
+          <motion.div
+            key={t.name}
+            initial={{ opacity: 0, y: 6, filter: "blur(2px)" }}
+            animate={{ opacity: 1, y: 0, filter: "blur(0px)" }}
+            exit={{ opacity: 0, y: -6, filter: "blur(2px)" }}
+            transition={SPRING}
+          >
+            <table className="mt-3 w-full font-mono text-[10px] tabular-nums">
+              <thead className="text-muted-foreground">
+                <tr>
+                  <th className="pb-1 text-left font-normal" />
+                  <th className="pb-1 text-right font-normal">Visitors</th>
+                  <th className="pb-1 text-right font-normal">{t.metric === "Purchase" ? "Orders" : "Carts"}</th>
+                  <th className="pb-1 text-right font-normal">Rate</th>
+                </tr>
+              </thead>
+              <tbody>
+                {(
+                  [
+                    ["Control", t.a, r.rateA],
+                    ["Variant", t.b, r.rateB],
+                  ] as const
+                ).map(([label, x, rate]) => (
+                  <tr key={label} className="border-t border-dashed">
+                    <td className="py-1 text-left font-sans text-[11px]">{label}</td>
+                    <td className="py-1 text-right">{x.visitors.toLocaleString("en-US")}</td>
+                    <td className="py-1 text-right">{x.conversions.toLocaleString("en-US")}</td>
+                    <td className="py-1 text-right">{pct1(rate)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+            <dl className="mt-2 grid grid-cols-2 gap-x-3 gap-y-1 border-t pt-2 font-mono text-[10px] tabular-nums">
+              <dt className="text-muted-foreground">Abs. diff</dt>
+              <dd className="text-right">{pts(r.rateB - r.rateA)} pts</dd>
+              <dt className="text-muted-foreground">Rel. lift</dt>
+              <dd className="text-right">{r.lift >= 0 ? "+" : "−"}{Math.abs(r.lift * 100).toFixed(1)}%</dd>
+              <dt className="text-muted-foreground">95% CI</dt>
+              <dd className="text-right">[{pts(r.ci[0])}, {pts(r.ci[1])}]</dd>
+              <dt className="text-muted-foreground">p-value</dt>
+              <dd className="text-right">{pFmt(r.pValue)}</dd>
+              <dt className="text-muted-foreground">Sample</dt>
+              <dd className="text-right">{Math.round(r.progress * 100)}% of needed</dd>
+            </dl>
+            <p
+              className={cn(
+                "mt-2.5 rounded-md border px-2 py-1 text-center font-mono text-[10px] font-semibold tracking-wide uppercase",
+                sig
+                  ? "border-emerald-500/30 bg-emerald-500/10 text-emerald-600 dark:text-emerald-400"
+                  : "border-foreground/15 bg-muted/60 text-muted-foreground",
+              )}
+            >
+              {VERDICT_LABEL[r.verdict]}
+            </p>
+          </motion.div>
+        </AnimatePresence>
       </Panel>
     </div>
   );
@@ -422,13 +478,7 @@ function ActivityVisual() {
           <span className="flex items-center gap-2 text-[12px] font-medium">
             <ScrollText className="size-3.5 text-muted-foreground" /> Activity
           </span>
-          <span className="flex items-center gap-1.5 rounded-md border border-emerald-500/30 bg-emerald-500/10 px-1.5 py-0.5 font-mono text-[9px] font-semibold text-emerald-600 dark:text-emerald-400">
-            <span className="relative flex size-1.5">
-              <span className="absolute inline-flex size-full animate-ping rounded-full bg-emerald-500 opacity-60 motion-reduce:hidden" />
-              <span className="relative inline-flex size-1.5 rounded-full bg-emerald-500" />
-            </span>
-            LIVE
-          </span>
+          <DemoTag />
         </div>
         <div className="h-[208px] overflow-hidden px-1.5 py-1">
           <AnimatePresence initial={false} mode="popLayout">
@@ -569,11 +619,11 @@ function AlertVisual() {
 type Cell = { icon: LucideIcon; title: string; body: string; Visual: () => React.ReactNode };
 
 const TOP: Cell[] = [
-  { icon: Orbit, title: "Every channel, one number", body: "Website, social, ads and email, counted live into a single total.", Visual: ChannelVisual },
-  { icon: Radar, title: "The leak, found for you", body: "Every funnel gate scored against benchmarks, the costliest one flagged first.", Visual: LeakVisual },
+  { icon: Orbit, title: "Every channel, one number", body: "Website, social, ads and email, counted into a single total.", Visual: ChannelVisual },
+  { icon: Radar, title: "The leak, found for you", body: "Each step rate worked out from stage counts, the costliest gate flagged first.", Visual: LeakVisual },
 ];
 const BOTTOM: Cell[] = [
-  { icon: FlaskConical, title: "Experiments with the math done", body: "Lift and confidence side by side before you ship.", Visual: ExperimentVisual },
+  { icon: FlaskConical, title: "Experiments with the math done", body: "Control vs variant with interval, p-value and sample check. Inconclusive is an answer too.", Visual: ExperimentVisual },
   { icon: ScrollText, title: "Activity in plain English", body: "Every event decoded, with its source and value attached.", Visual: ActivityVisual },
   { icon: AlertTriangle, title: "Alerts before it costs you", body: "Churn risk scored on the customers you actually have.", Visual: AlertVisual },
 ];

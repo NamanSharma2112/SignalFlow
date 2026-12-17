@@ -85,7 +85,7 @@ signalflow.track("${t.funnel[2]?.event ?? "lead_submitted"}", { plan: "pro" });
   return (
     <Page>
       <PageHeader
-        eyebrow="Website tracker · real data"
+        eyebrow="Measurement lab · real data"
         title="One script tag. Real events."
         description="A 2 KB, cookie-free tracker. Pageviews, SPA navigations and UTM parameters are captured automatically; custom events map onto your funnel stages."
         actions={

@@ -46,30 +46,40 @@ export function LandingPage() {
     <section className="relative px-4 pt-20 pb-16 text-center md:pt-28">
       <Reveal>
         <span className="inline-flex items-center gap-2 rounded-full border bg-card px-3 py-1 text-xs text-muted-foreground">
-          <span className="size-1.5 rounded-full bg-signal" /> Growth Intelligence Studio
+          <span className="size-1.5 rounded-full bg-signal" /> Growth Measurement &amp; Intelligence Platform
         </span>
       </Reveal>
       <h1 className="mx-auto mt-7 max-w-4xl font-heading text-[56px] leading-[0.95] tracking-tight text-balance sm:text-7xl md:text-[88px]">
-        Find where your <em className="text-signal">growth leaks.</em>
+        Measure growth, <em className="text-signal">end to end.</em>
       </h1>
       <p className="mx-auto mt-6 max-w-xl text-lg leading-relaxed text-muted-foreground text-pretty">
-        Understand your audience. Find growth opportunities. Run better experiments, for businesses, stores and creators.
+        Instrument your website. Understand your acquisition. Find funnel drop-offs. Validate experiments.
       </p>
+      <ul className="mx-auto mt-5 flex max-w-xl flex-wrap justify-center gap-2 font-mono text-[11px] tracking-wide text-muted-foreground uppercase">
+        {["Web analytics", "Event tracking", "Funnel analysis", "Experimentation"].map((c) => (
+          <li key={c} className="rounded-full border border-dashed border-foreground/20 px-2.5 py-1">
+            {c}
+          </li>
+        ))}
+      </ul>
       <div className="mt-12 px-1">
         <BlueprintComposer />
       </div>
       <div className="mt-9 flex flex-wrap items-center justify-center gap-3">
         <Button asChild size="lg" className="rounded-full px-5">
-          <Link href="/start">
-            Start free <ArrowRight data-icon="inline-end" />
+          <Link href="/funnels">
+            Explore the ecommerce demo <ArrowRight data-icon="inline-end" />
           </Link>
         </Button>
         <Button asChild size="lg" variant="outline" className="rounded-full bg-card px-5">
-          <Link href="/overview">Explore the demo</Link>
+          <Link href="/tracker">Inspect tracking events</Link>
+        </Button>
+        <Button asChild size="lg" variant="ghost" className="rounded-full px-5">
+          <Link href="/overview">Growth dashboard</Link>
         </Button>
       </div>
       <p className="mt-6 text-sm text-muted-foreground">
-        <span className="font-medium text-foreground">6 modules</span> · 3 funnel templates · 1 line of tracking — free, no login
+        Demo workspace uses a <span className="font-medium text-foreground">synthetic dataset</span> · connect your site or GA4 to see your own
       </p>
     </section>
 
@@ -110,7 +120,7 @@ export function LandingPage() {
     <section id="features" className="relative scroll-mt-20 pt-16">
       <Reveal>
         <SectionHead pill="Features" title={<>The whole growth loop, <em className="text-signal">in one place</em>.</>}>
-          From the first visit to the customer you are about to lose, every number is live and already worked out.
+          Explore growth analytics using a sample workspace, or connect your website and analytics data to understand your own funnel. The cards below use illustrative values.
         </SectionHead>
       </Reveal>
       <Reveal className="mt-12" delay={0.05}>

@@ -32,7 +32,54 @@ export interface Insight {
   score: number;
   /** Prefill for "Turn into experiment". */
   experiment?: { name: string; hypothesis: string; metric: string };
+  /** One headline figure, always labelled (never a bare percentage). */
+  headline?: { value: string; label: string };
+  /** Plain-language reading of the evidence, from the counts. */
+  evidenceText?: string;
+  /** Hypotheses worth checking before changing anything. */
+  explanations?: string[];
+  /** The test to run next. */
+  suggestedTest?: string;
+  /** Primary metric and guardrail for that test. */
+  measure?: string;
 }
+
+/** What usually breaks each step, keyed by the stage being entered. */
+const STEP_PLAYBOOK: Record<string, { explanations: string[]; test: string }> = {
+  product: {
+    explanations: ["Landing page doesn't match the ad or post that sent people.", "Slow first load on mobile.", "No obvious path from the landing page to products."],
+    test: "Test a landing page that repeats the ad's promise and links straight to the featured products.",
+  },
+  cart: {
+    explanations: ["Unclear pricing or shipping information.", "Insufficient product information.", "Poor mobile product experience."],
+    test: "Test showing shipping information and customer reviews closer to the add-to-cart action.",
+  },
+  checkout: {
+    explanations: ["Shipping costs or taxes appear for the first time in the cart.", "No guest checkout; people are asked to create an account.", "Cart page lacks trust signals (returns, secure payment)."],
+    test: "Test showing the full delivered price, and a guest-checkout option, on the cart page.",
+  },
+  purchase: {
+    explanations: ["Preferred payment method missing.", "Form errors or a long checkout form.", "Delivery date or cost surprises at the last step."],
+    test: "Test adding an express wallet (Apple Pay / Google Pay) above the card form.",
+  },
+  enquiry: {
+    explanations: ["Contact form asks for too much.", "No clear call to action above the fold.", "Little proof (reviews, case studies) near the form."],
+    test: "Test a shorter form with three fields and a review beside it.",
+  },
+  customer: {
+    explanations: ["Slow follow-up on new enquiries.", "Price expectations not set before the call.", "Enquiries from low-intent channels."],
+    test: "Test replying to every enquiry within one hour, with pricing in the first reply.",
+  },
+  click: {
+    explanations: ["Link in bio is hard to find or not mentioned in posts.", "Profile doesn't say what people get by clicking.", "Too many links compete for the click."],
+    test: "Test a single link with a one-line promise, mentioned at the end of each post.",
+  },
+};
+
+const GENERIC_PLAYBOOK = {
+  explanations: ["The step asks for more effort than people expect.", "Key information is missing at the moment of decision.", "A technical issue on some devices or browsers."],
+  test: "Test one change that removes the biggest source of friction on this step.",
+};
 
 export function generateInsights(
   t: TemplateDef,
@@ -44,29 +91,42 @@ export function generateInsights(
   const out: Insight[] = [];
   const stages = sumStages(current);
 
-  // 1. Weakest funnel step against its benchmark.
-  let worst = { idx: -1, gap: 0, rate: 0 };
+  // 1. The step that loses the most people. Steps that start from impressions
+  // are skipped: almost everyone "drops" there, and it isn't a site problem.
+  let worst = { idx: -1, lost: 0, rate: 0, gap: 0 };
   for (let k = 1; k < t.funnel.length; k++) {
-    const rate = stages[k - 1] ? stages[k] / stages[k - 1] : 0;
-    const gap = (rate - t.funnel[k].benchmark) / t.funnel[k].benchmark;
-    if (gap < worst.gap) worst = { idx: k, gap, rate };
+    if (t.funnel[k - 1].event === "impression") continue;
+    if (!stages[k - 1]) continue;
+    const lost = stages[k - 1] - stages[k];
+    const rate = stages[k] / stages[k - 1];
+    if (lost > worst.lost) worst = { idx: k, lost, rate, gap: (rate - t.funnel[k].benchmark) / t.funnel[k].benchmark };
   }
   if (worst.idx > 0) {
     const from = t.funnel[worst.idx - 1];
     const to = t.funnel[worst.idx];
     const lost = stages[worst.idx - 1] - stages[worst.idx];
     const potential = Math.round(stages[worst.idx - 1] * to.benchmark - stages[worst.idx]);
+    const play = STEP_PLAYBOOK[to.id] ?? GENERIC_PLAYBOOK;
+    const per100 = (n: number) => {
+      const v = stages[0] ? (n / stages[0]) * 100 : 0;
+      return v >= 10 ? v.toFixed(0) : v.toFixed(1);
+    };
     out.push({
       id: "funnel-leak",
       kind: "warning",
       area: "Funnel",
-      title: `Biggest leak: ${from.label} → ${to.label}`,
-      body: `Only ${fmtPercent(worst.rate)} of people move from ${from.label.toLowerCase()} to ${to.label.toLowerCase()}, ${fmtPercent(Math.abs(worst.gap), 0)} below a typical ${fmtPercent(to.benchmark, 0)}. Reaching the benchmark would add about ${fmtNumber(potential)} ${to.label.toLowerCase()}s this period.`,
+      title: `Investigate the ${from.label} → ${to.label} drop-off`,
+      body: `This step loses more people than any other: ${fmtPercent(worst.rate)} move from ${from.label.toLowerCase()} to ${to.label.toLowerCase()}, against a typical ${fmtPercent(to.benchmark, 0)}.${potential > 0 ? ` Reaching the benchmark would add about ${fmtNumber(potential)} ${to.label.toLowerCase()}s this period.` : ""}`,
+      headline: { value: fmtPercent(1 - worst.rate, 0), label: `drop-off from ${from.label.toLowerCase()} to ${to.label.toLowerCase()}` },
+      evidenceText: `Per 100 people entering the funnel, ${per100(stages[worst.idx - 1])} reached ${from.label.toLowerCase()}, but only ${per100(stages[worst.idx])} continued to ${to.label.toLowerCase()}.`,
       evidence: [
         { label: "Step conversion", value: fmtPercent(worst.rate) },
         { label: "Benchmark", value: fmtPercent(to.benchmark, 0) },
         { label: "People lost", value: fmtNumber(lost, { compact: true }) },
       ],
+      explanations: play.explanations,
+      suggestedTest: play.test,
+      measure: `${from.label} → ${to.label} conversion, with ${t.funnel[t.funnel.length - 1].label.toLowerCase()} conversion as a guardrail.`,
       action: `Open the funnel explorer on “${to.label}” and test one change to this step.`,
       score: 90,
       experiment: {
