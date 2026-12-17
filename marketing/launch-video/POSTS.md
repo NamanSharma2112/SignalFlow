@@ -11,7 +11,7 @@ One line of code on your site, and it starts answering the questions that matter
 → Track: every visit decoded, with the channel and campaign it came from
 → Funnels: which step loses the most people, flagged automatically
 → Tests: A/B results with lift and confidence worked out for you
-→ Churn: which customers are likely to leave, and why, from an XGBoost model that runs in the browser's backend in milliseconds
+→ Churn: which customers are likely to leave, and why, scored by an XGBoost model in about a millisecond per customer
 
 It's free, there's no login, and you can try it with sample data before adding anything to your site.
 
