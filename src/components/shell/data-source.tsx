@@ -32,7 +32,7 @@ function ago(ts: number) {
 export function DataSourcePicker() {
   const ws = useWorkspace();
   const [open, setOpen] = useState(false);
-  const [sites, setSites] = useState<{ sites: SiteSummary[]; storage: string } | null>(null);
+  const [sites, setSites] = useState<{ sites: SiteSummary[]; storage: string; locked?: boolean } | null>(null);
   const [typed, setTyped] = useState("");
   const live = ws.source.kind === "live" ? ws.source.site : null;
 
@@ -40,7 +40,7 @@ export function DataSourcePicker() {
     if (!open) return;
     let alive = true;
     fetch("/api/sites", { cache: "no-store" })
-      .then((r) => r.json())
+      .then((r) => (r.status === 401 ? { sites: [], storage: "memory", locked: true } : r.json()))
       .then((j) => alive && setSites(j))
       .catch(() => alive && setSites({ sites: [], storage: "memory" }));
     return () => {
@@ -92,7 +92,16 @@ export function DataSourcePicker() {
               />
             ))
           )}
-          {sites && sites.sites.length === 0 && (
+          {sites?.locked && (
+            <li className="px-3 py-2 text-xs text-muted-foreground">
+              Tracked sites are private.{" "}
+              <Link href="/access" className="underline underline-offset-2" onClick={() => setOpen(false)}>
+                Enter the access key
+              </Link>{" "}
+              to list them.
+            </li>
+          )}
+          {sites && !sites.locked && sites.sites.length === 0 && (
             <li className="px-3 py-2 text-xs text-muted-foreground">
               No site has sent events yet.{" "}
               <Link href="/tracker" className="underline underline-offset-2" onClick={() => setOpen(false)}>
@@ -115,7 +124,7 @@ export function DataSourcePicker() {
             Use
           </Button>
         </form>
-        {sites?.storage === "memory" && (
+        {sites?.storage === "memory" && !sites.locked && (
           <p className="border-t px-3 py-2 text-[11px] leading-relaxed text-muted-foreground">
             Events are kept in server memory until a Turso database is connected, so history resets on restart.
           </p>

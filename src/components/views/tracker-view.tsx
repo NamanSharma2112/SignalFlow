@@ -12,6 +12,7 @@ import { Button } from "@/components/ui/button";
 import { useDataset } from "@/hooks/use-dataset";
 import { fmtNumber } from "@/lib/format";
 import { setWorkspace, useWorkspace } from "@/lib/store";
+import { LockedNotice } from "@/components/shell/access";
 
 interface Summary {
   total: number;
@@ -28,6 +29,7 @@ export function TrackerView() {
   const [summary, setSummary] = useState<Summary | null>(null);
   const [points, setPoints] = useState<{ time: number; value: number }[]>([]);
   const [copied, setCopied] = useState<string | null>(null);
+  const [locked, setLocked] = useState(false);
 
   useEffect(() => {
     let alive = true;
@@ -36,6 +38,10 @@ export function TrackerView() {
       if (document.hidden) return;
       try {
         const res = await fetch("/api/events?since=" + Date.now(), { cache: "no-store" });
+        if (res.status === 401) {
+          if (alive) setLocked(true);
+          return;
+        }
         const json = (await res.json()) as { summary: Summary };
         if (!alive) return;
         setSummary(json.summary);
@@ -116,19 +122,21 @@ signalflow.track("${t.funnel[2]?.event ?? "lead_submitted"}", { plan: "pro" });
 
         <div className="space-y-4 xl:col-span-2">
           <SitesPanel />
+          {locked && <LockedNotice what="Collected event data" />}
+          <HealthPanel />
           <Panel title="Collector status">
             <dl className="grid grid-cols-3 gap-3">
               <Stat label="Events" value={summary ? fmtNumber(summary.total) : "—"} />
               <Stat label="Sessions" value={summary ? fmtNumber(summary.sessions) : "—"} />
               <Stat label="Visitors" value={summary ? fmtNumber(summary.visitors) : "—"} />
             </dl>
-            <p className="mt-4 text-xs text-muted-foreground">
+            {summary && <p className="mt-4 text-xs text-muted-foreground">
               Storage:{" "}
               <span className="font-mono text-foreground">
                 {summary?.storage === "turso" ? "Turso (events table)" : "in-memory buffer"}
               </span>
               {summary?.storage !== "turso" && " · set TURSO_DATABASE_URL and TURSO_AUTH_TOKEN to persist."}
-            </p>
+            </p>}
             {!!summary?.byName.length && (
               <ul className="mt-4 space-y-1.5 border-t pt-4">
                 {summary.byName.slice(0, 6).map((e) => (
@@ -189,13 +197,20 @@ function SitesPanel() {
   const ws = useWorkspace();
   const router = useRouter();
   const [sites, setSites] = useState<SiteSummary[] | null>(null);
+  const [sitesLocked, setSitesLocked] = useState(false);
   const active = ws.source.kind === "live" ? ws.source.site : null;
 
   useEffect(() => {
     let alive = true;
     const load = () =>
       fetch("/api/sites", { cache: "no-store" })
-        .then((r) => r.json())
+        .then((r) => {
+          if (r.status === 401) {
+            if (alive) setSitesLocked(true);
+            return { sites: [] };
+          }
+          return r.json();
+        })
         .then((j: { sites: SiteSummary[] }) => alive && setSites(j.sites))
         .catch(() => alive && setSites([]));
     load();
@@ -210,6 +225,8 @@ function SitesPanel() {
     <Panel title="3. See it in your dashboards" description="Overview, Funnels and Campaigns switch from sample data to this site's real visits">
       {sites === null ? (
         <p className="text-sm text-muted-foreground">Looking for tracked sites…</p>
+      ) : sitesLocked ? (
+        <p className="text-sm text-muted-foreground">Tracked sites are private on this deployment. Unlock them at /access to choose one.</p>
       ) : sites.length === 0 ? (
         <p className="text-sm text-muted-foreground">No site has sent events yet. Install the snippet, then reload this page.</p>
       ) : (
@@ -243,5 +260,83 @@ function SitesPanel() {
         </ul>
       )}
     </Panel>
+  );
+}
+
+interface HealthInfo {
+  storage: "memory" | "turso";
+  database: "ok" | "error" | "not-configured";
+  latencyMs?: number;
+  error?: string;
+  instance: string;
+  retentionDays: number;
+  previous?: { instance: string; at: number } | null;
+  access: "public" | "open-dev" | "key" | "unconfigured";
+}
+
+const ACCESS_LABEL: Record<HealthInfo["access"], string> = {
+  public: "public reads (SIGNALFLOW_PUBLIC_READ)",
+  "open-dev": "open (development)",
+  key: "access key required",
+  unconfigured: "locked: no access key set",
+};
+
+/** Storage connection, persistence and access mode, from /api/health. */
+function HealthPanel() {
+  const [h, setH] = useState<HealthInfo | null>(null);
+  const [checking, setChecking] = useState(false);
+  const load = () =>
+    fetch("/api/health", { cache: "no-store" })
+      .then((r) => r.json())
+      .then(setH)
+      .catch(() => undefined);
+  const check = () => {
+    setChecking(true);
+    load().finally(() => setChecking(false));
+  };
+  useEffect(() => {
+    load();
+  }, []);
+
+  const persisted = h?.previous && h.previous.instance !== h.instance;
+  return (
+    <Panel
+      title="Storage and access"
+      description="Live check of the database this deployment writes to"
+      action={
+        <Button size="sm" variant="ghost" onClick={check} disabled={checking}>
+          {checking ? "Checking…" : "Check again"}
+        </Button>
+      }
+    >
+      {!h ? (
+        <p className="text-sm text-muted-foreground">Checking…</p>
+      ) : (
+        <dl className="space-y-2 text-xs">
+          <Row label="Database">
+            {h.database === "ok" ? `Turso connected · ${h.latencyMs} ms` : h.database === "error" ? `Turso error: ${h.error}` : "Not configured: memory only"}
+          </Row>
+          <Row label="Persistence">
+            {h.database !== "ok"
+              ? "Events are lost on restart and not shared between server instances"
+              : persisted
+                ? `Confirmed: last write came from instance ${h.previous!.instance}, ${new Date(h.previous!.at).toLocaleString()}`
+                : "Writes succeed; check again later (or after a redeploy) to see another instance's write"}
+          </Row>
+          <Row label="Retention">{h.retentionDays} days</Row>
+          <Row label="Reads">{ACCESS_LABEL[h.access]}</Row>
+          <Row label="This instance">{h.instance}</Row>
+        </dl>
+      )}
+    </Panel>
+  );
+}
+
+function Row({ label, children }: { label: string; children: React.ReactNode }) {
+  return (
+    <div className="grid grid-cols-[96px_1fr] gap-2">
+      <dt className="text-muted-foreground">{label}</dt>
+      <dd className="font-mono break-words">{children}</dd>
+    </div>
   );
 }

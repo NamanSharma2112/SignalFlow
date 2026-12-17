@@ -1,3 +1,4 @@
+import { canRead, denied } from "@/lib/access";
 import { eventsForSite, storageKind } from "@/lib/event-store";
 import { aggregate, HISTORY_DAYS } from "@/lib/live/aggregate";
 import { isTemplateId, TEMPLATES } from "@/lib/templates";
@@ -10,6 +11,7 @@ const DAY = 86_400_000;
  * Same shape as the sample data, built from the tracker's events.
  */
 export async function GET(request: Request) {
+  if (!canRead(request)) return denied();
   const q = new URL(request.url).searchParams;
   const site = (q.get("site") ?? "").slice(0, 80);
   if (!site) return Response.json({ error: "`site` is required" }, { status: 400 });

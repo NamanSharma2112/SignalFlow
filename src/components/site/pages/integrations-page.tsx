@@ -21,7 +21,7 @@ const INTEGRATIONS: Integration[] = [
     name: "Google Analytics 4",
     kind: "Read your property",
     gives: "Users, sessions, views, key events, channels, top pages and your GA4 e-commerce funnel, for the last 7, 30 or 90 days.",
-    how: "Give a Google Cloud service account Viewer access to your GA4 property, then set three environment variables.",
+    how: "Give a Google Cloud service account Viewer access to your GA4 property, then set two environment variables: GA4_PROPERTY_ID and GA4_SERVICE_ACCOUNT_JSON.",
     href: "/docs#ga4",
     cta: "Connect GA4",
   },

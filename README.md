@@ -70,14 +70,24 @@ npm run dev
 
 To connect **Google Analytics 4**, give a service account Viewer access to your property and set `GA4_PROPERTY_ID` and `GA4_SERVICE_ACCOUNT_JSON`. Step-by-step instructions are at `/docs#ga4`. Until then `/analytics` shows labelled sample data.
 
-To persist events, create a free [Turso](https://turso.tech) database and copy `.env.example` to `.env.local` with `TURSO_DATABASE_URL` and `TURSO_AUTH_TOKEN` (a `file:local.db` URL works with no token). The `events` table is created on first use. Without them, events stay in an in-memory buffer, which on serverless hosting is per-instance, so set them for any deployment.
+To persist events, create a free [Turso](https://turso.tech) database and copy `.env.example` to `.env.local` with `TURSO_DATABASE_URL` and `TURSO_AUTH_TOKEN` (a `file:local.db` URL works with no token). The `events` table is created on first use. Without them, events stay in an in-memory buffer, which on serverless hosting is per-instance, so set them for any deployment. `/api/health` confirms the database is reachable and that writes persist across instances.
+
+Reading collected data (events, live dashboards, a connected GA4 property) is private in production: set `SIGNALFLOW_ACCESS_KEY` and unlock a browser at `/access`, or set `SIGNALFLOW_PUBLIC_READ=true` for a deliberately public demo. Events older than `EVENT_RETENTION_DAYS` (default 180) are deleted. See `/docs#access` and `/docs#privacy`.
+
+Run the unit tests (funnel maths, experiment statistics, tracking QA rules):
+
+```bash
+npm test
+```
 
 ## Project layout
 
 ```
-src/app/(app)/*            module routes (overview, funnels, social, campaigns, experiments, insights, tracker)
+src/app/(app)/*            module routes (overview, lab, funnels, social, campaigns, experiments, insights, tracker, access)
 src/app/api/collect        event collector (CORS, validation, Turso insert)
-src/app/api/events         recent events + summary for live feeds
+src/app/api/events         recent events + summary for live feeds (read access required)
+src/app/api/access         unlock reads with SIGNALFLOW_ACCESS_KEY (httpOnly cookie)
+src/app/api/health         storage, persistence and access status
 src/app/api/ga4            GA4 reports (Analytics Data API, service-account auth)
 src/app/api/churn          Churn scoring: ChurnRate's XGBoost trees + exact TreeSHAP, in Node
 src/lib/churn              Model export (model.json), feature building, CSV column matching
@@ -92,6 +102,10 @@ src/lib/templates.ts       business-type templates: KPIs, funnels, channels
 src/lib/data.ts            seeded sample-data engine
 src/lib/stats.ts           experiment statistics
 src/lib/insights.ts        rule-based recommendations
+src/lib/ga4-ecommerce.ts   GA4 ecommerce events, dataLayer pushes, GTM setup
+src/lib/tracking-qa.ts     tracking QA rules, audit, resolve → retest
+src/lib/funnel-math.ts     step rates, drop-off, leaks
+tests/                     node:test unit tests
 public/sf.js               tracker SDK
 ```
 

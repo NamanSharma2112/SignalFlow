@@ -1,3 +1,4 @@
+import { canRead, denied } from "@/lib/access";
 import { fetchGa4Report, ga4Config } from "@/lib/ga4/client";
 import { GA4_DAYS, type Ga4Response } from "@/lib/ga4/types";
 
@@ -11,6 +12,8 @@ export async function GET(request: Request) {
 
   const config = ga4Config();
   if ("missing" in config) return Response.json({ connected: false, missing: config.missing } satisfies Ga4Response);
+  // A connected property is someone's private data: never serve it without read access.
+  if (!canRead(request)) return denied();
 
   try {
     const report = await fetchGa4Report(config, days);

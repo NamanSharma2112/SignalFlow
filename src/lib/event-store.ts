@@ -190,6 +190,22 @@ function db() {
   return dbg.__sfDb;
 }
 
+/** Days of events kept; older rows are deleted. EVENT_RETENTION_DAYS overrides (minimum 1). */
+export const retentionDays = () => {
+  const n = Math.floor(Number(process.env.EVENT_RETENTION_DAYS));
+  return Number.isFinite(n) && n >= 1 ? n : 180;
+};
+
+/** Random per server instance, so /api/health can show whether data written elsewhere is visible here. */
+const INSTANCE = (globalThis as unknown as { __sfInstance?: string }).__sfInstance ??= crypto.randomUUID().slice(0, 8);
+
+let inserts = 0;
+function purgeOld(client: Client) {
+  const cutoff = Date.now() - retentionDays() * 86_400_000;
+  // Fire and forget: retention must never slow down or fail collection.
+  client.execute({ sql: "delete from events where received_at < ?", args: [cutoff] }).catch(() => undefined);
+}
+
 export async function storeEvent(e: TrackedEvent) {
   if (!hasDb()) {
     buffer.push(e);
@@ -203,6 +219,7 @@ export async function storeEvent(e: TrackedEvent) {
       sql: "insert into events (id, site, name, visitor, session, path, title, referrer, utm, screen, lang, country, props, ts, received_at, extra) values (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
       args: [e.id, e.site, e.name, e.visitor, e.session, e.path, e.title, e.referrer, JSON.stringify(e.utm), e.screen, e.lang, e.country, JSON.stringify(e.props), e.ts, e.receivedAt, JSON.stringify({ ecommerce: e.ecommerce, redacted: e.redacted })],
     });
+    if (inserts++ % 500 === 0) purgeOld(client);
   } catch {
     // Never fail collection because the database is down; keep it in memory instead.
     buffer.push(e);
@@ -385,3 +402,46 @@ export async function listSites(): Promise<{ sites: SiteSummary[]; storage: "mem
 }
 
 export const storageKind = (): "memory" | "turso" => (hasDb() ? "turso" : "memory");
+
+export interface Health {
+  storage: "memory" | "turso";
+  database: "ok" | "error" | "not-configured";
+  latencyMs?: number;
+  error?: string;
+  instance: string;
+  retentionDays: number;
+  /** The heartbeat written by the previous check, possibly by another instance or an earlier deployment. */
+  previous?: { instance: string; at: number } | null;
+  checkedAt: number;
+}
+
+/**
+ * Storage check: writes a heartbeat row and reads back the previous one. When
+ * the previous heartbeat came from another instance (or before a redeploy),
+ * data is persisting beyond this server's memory.
+ */
+export async function health(): Promise<Health> {
+  const base = { instance: INSTANCE, retentionDays: retentionDays(), checkedAt: Date.now() };
+  if (!hasDb()) return { ...base, storage: "memory", database: "not-configured" };
+  const started = Date.now();
+  try {
+    const { client, ready } = db();
+    await ready;
+    await client.execute("create table if not exists heartbeat (id integer primary key check (id = 1), instance text not null, at integer not null)");
+    const prev = await client.execute("select instance, at from heartbeat where id = 1");
+    await client.execute({
+      sql: "insert into heartbeat (id, instance, at) values (1, ?, ?) on conflict (id) do update set instance = excluded.instance, at = excluded.at",
+      args: [INSTANCE, base.checkedAt],
+    });
+    const row = prev.rows[0];
+    return {
+      ...base,
+      storage: "turso",
+      database: "ok",
+      latencyMs: Date.now() - started,
+      previous: row ? { instance: String(row.instance), at: Number(row.at) } : null,
+    };
+  } catch (error) {
+    return { ...base, storage: "turso", database: "error", error: error instanceof Error ? error.message : "Database check failed" };
+  }
+}

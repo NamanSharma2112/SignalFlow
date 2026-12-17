@@ -321,7 +321,7 @@ export function CaseStudyPage() {
         {[
           ["6", "GA4 ecommerce events"],
           ["8", "automated QA rules"],
-          ["24", "unit tests on the maths and rules"],
+          ["30", "unit tests on maths, rules and access"],
           ["0", "real customers or orders (demo store)"],
         ].map(([k, v]) => (
           <div key={v} className="bg-card px-5 py-4">
@@ -393,11 +393,16 @@ export function CaseStudyPage() {
               </li>
               <li>
                 <strong>Storage.</strong> One <code>events</code> table in Turso (libSQL, SQLite-compatible). The ecommerce object lives in a JSON column, queried
-                with <code>json_extract</code>. Without a database URL the collector falls back to memory, and the lab says so.
+                with <code>json_extract</code>. Events older than the retention period (180 days by default) are deleted. <code>/api/health</code> writes a
+                heartbeat and reads back the previous one, so you can see a write from another server instance or an earlier deployment.
               </li>
               <li>
                 <strong>Analysis.</strong> <code>/api/events</code> feeds the inspector and the QA rules; <code>/api/live</code> runs a pure{" "}
                 <code>aggregate()</code> that turns raw events into session-based daily rows for the funnel, campaign and overview dashboards.
+              </li>
+              <li>
+                <strong>Access.</strong> Writing is open; reading is not. In production, events, live dashboards and a connected GA4 property need an access
+                key (unlocked once per browser at <code>/access</code>). The lab is the exception: each browser can read only its own demo-store events.
               </li>
             </ul>
           </Section>
@@ -605,7 +610,10 @@ export function CaseStudyPage() {
             <h3 className="font-medium text-foreground">Incomplete</h3>
             <ul className="list-disc space-y-1 pl-5">
               <li>No GTM container or GA4 property is connected to the demo; the GTM setup is documented, not exported as a container file.</li>
-              <li>Reading events and the GA4 dashboard needs no login yet, so anyone with the link can see them. Authentication and per-site access keys are next.</li>
+              <li>
+                Reads are protected by one shared access key per deployment (httpOnly cookie or bearer token), not user accounts. Keeping clients apart means one
+                deployment and database each.
+              </li>
               <li>The rate limit is kept in each server instance&apos;s memory, so it slows runaway loops rather than a determined attacker.</li>
               <li>Personal-data redaction is pattern-based and can miss data that doesn&apos;t look like an email, phone number or name.</li>
               <li>QA runs in the browser over recent events; there is no scheduled server-side audit or alerting.</li>

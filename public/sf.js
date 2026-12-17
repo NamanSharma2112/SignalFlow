@@ -5,6 +5,9 @@
  * - Pageviews (including SPA navigations) are tracked automatically.
  * - UTM parameters and referrer are captured on the first page of a session.
  * - Custom events: signalflow.track("lead_submitted", { plan: "pro" })
+ * - GA4 ecommerce: signalflow.track("purchase", {}, { currency: "INR", value: 2499, items: [...] })
+ * - GTM bridge: add data-datalayer to forward every dataLayer push that has
+ *   both `event` and `ecommerce` (the GA4 ecommerce format) to SignalFlow.
  * - Declarative events: <button data-sf-event="added_to_cart" data-sf-prop-sku="A12">
  * - Respects Do Not Track and `localStorage.sf_optout = "1"`.
  */
@@ -72,12 +75,13 @@
     };
   }
 
-  function send(name, props) {
+  function send(name, props, ecommerce) {
     if (optedOut) return;
     safeSet(sessionStorage, "sf_last", String(Date.now()));
     var payload = context();
     payload.name = String(name).slice(0, 64);
     payload.props = props && typeof props === "object" ? props : {};
+    if (ecommerce && typeof ecommerce === "object") payload.ecommerce = ecommerce;
     payload.ts = Date.now();
     var body = JSON.stringify(payload);
     if (debug) console.log("[signalflow]", payload);
@@ -123,7 +127,23 @@
     optOut: function () { safeSet(localStorage, "sf_optout", "1"); optedOut = true; },
     optIn: function () { safeSet(localStorage, "sf_optout", "0"); optedOut = navigator.doNotTrack === "1"; },
   };
-  queued.forEach(function (args) { send(args[0], args[1]); });
+  queued.forEach(function (args) { send(args[0], args[1], args[2]); });
+
+  // Optional GTM bridge: mirror GA4 ecommerce pushes without changing site code.
+  if (script && script.hasAttribute("data-datalayer")) {
+    var dl = (window.dataLayer = window.dataLayer || []);
+    var forward = function (item) {
+      if (item && typeof item === "object" && typeof item.event === "string" && item.ecommerce && typeof item.ecommerce === "object") {
+        send(item.event, {}, item.ecommerce);
+      }
+    };
+    dl.forEach(forward);
+    var original = dl.push;
+    dl.push = function () {
+      for (var i = 0; i < arguments.length; i++) forward(arguments[i]);
+      return original.apply(dl, arguments);
+    };
+  }
 
   pageview();
 })();

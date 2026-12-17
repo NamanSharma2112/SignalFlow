@@ -15,6 +15,7 @@ import type { Ga4Report, Ga4Response } from "@/lib/ga4/types";
 import { useWorkspace } from "@/lib/store";
 import type { MetricFormat, TemplateId } from "@/lib/templates";
 import { cn } from "@/lib/utils";
+import { LockedNotice } from "@/components/shell/access";
 
 type MetricId = "users" | "sessions" | "views" | "keyEvents" | "engagementRate";
 
@@ -54,7 +55,8 @@ const fmtDuration = (s: number) => `${Math.floor(s / 60)}m ${String(Math.round(s
 type Loaded =
   | { status: "ready"; report: Ga4Report }
   | { status: "sample"; report: Ga4Report; missing: string[] }
-  | { status: "error"; report: Ga4Report; error: string };
+  | { status: "error"; report: Ga4Report; error: string }
+  | { status: "locked"; report: Ga4Report };
 type State = { status: "loading" } | Loaded;
 
 export function AnalyticsView() {
@@ -69,9 +71,10 @@ export function AnalyticsView() {
     let live = true;
     const done = (s: Loaded) => live && setLoaded({ days, state: s });
     fetch(`/api/ga4?days=${days}`, { cache: "no-store" })
-      .then((r) => r.json() as Promise<Ga4Response>)
+      .then(async (r) => (r.status === 401 ? null : ((await r.json()) as Ga4Response)))
       .then((res) => {
-        if (!res.connected) done({ status: "sample", report: sampleGa4Report(days), missing: res.missing });
+        if (!res) done({ status: "locked", report: sampleGa4Report(days) });
+        else if (!res.connected) done({ status: "sample", report: sampleGa4Report(days), missing: res.missing });
         else if ("error" in res) done({ status: "error", report: sampleGa4Report(days), error: res.error });
         else done({ status: "ready", report: res });
       })
@@ -98,6 +101,7 @@ export function AnalyticsView() {
         <>
           {state.status === "sample" && <ConnectBanner missing={state.missing} />}
           {state.status === "error" && <ErrorBanner error={state.error} />}
+          {state.status === "locked" && <LockedNotice what="The connected GA4 property" />}
           <Dashboard report={state.report} template={ws.template} metric={metric} onMetric={setMetric} />
         </>
       )}

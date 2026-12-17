@@ -36,7 +36,7 @@ async function load(key: string, url: string) {
   try {
     const res = await fetch(url, { cache: "no-store" });
     const json = await res.json();
-    if (!res.ok) throw new Error(json.error ?? `Live data failed (${res.status})`);
+    if (!res.ok) throw new Error(json.message ?? json.error ?? `Live data failed (${res.status})`);
     entries.set(key, { status: "ready", data: json as LiveData });
   } catch (e) {
     entries.set(key, { status: "error", data: prev, error: e instanceof Error ? e.message : String(e) });
