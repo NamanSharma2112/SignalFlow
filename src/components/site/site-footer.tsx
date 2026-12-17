@@ -10,6 +10,7 @@ const COLUMNS = [
       { href: "/learn", label: "How funnels leak" },
       { href: "/integrations", label: "Integrations" },
       { href: "/docs", label: "Docs" },
+      { href: "/case-study/ecommerce-measurement", label: "Case study" },
     ],
   },
   {

@@ -79,7 +79,10 @@ export function LandingPage() {
         </Button>
       </div>
       <p className="mt-6 text-sm text-muted-foreground">
-        Demo workspace uses a <span className="font-medium text-foreground">synthetic dataset</span> · connect your site or GA4 to see your own
+        Demo workspace uses a <span className="font-medium text-foreground">synthetic dataset</span> · connect your site or GA4 to see your own ·{" "}
+        <Link href="/case-study/ecommerce-measurement" className="underline underline-offset-2">
+          read the case study
+        </Link>
       </p>
     </section>
 

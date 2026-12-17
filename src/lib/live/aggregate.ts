@@ -180,7 +180,7 @@ export function aggregate(
       sessions.set(key, s);
     }
     s.end = Math.max(s.end, e.ts);
-    if (e.name === "pageview") s.pageviews++;
+    if (e.name === "pageview" || e.name === "page_view") s.pageviews++;
     else s.other++;
     const k = stageOf.get(e.name);
     if (k !== undefined) {
