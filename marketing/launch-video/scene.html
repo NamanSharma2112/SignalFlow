@@ -1,0 +1,409 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<title>SignalFlow product film</title>
+<style>
+  @font-face { font-family: "Geist"; src: url(fonts/geist.woff2) format("woff2"); font-weight: 100 900; }
+  @font-face { font-family: "Geist Mono"; src: url(fonts/geist-mono.woff2) format("woff2"); font-weight: 100 900; }
+  @font-face { font-family: "Instrument Serif"; src: url(fonts/instrument-serif.woff2) format("woff2"); font-style: normal; }
+  @font-face { font-family: "Instrument Serif"; src: url(fonts/instrument-serif-italic.woff2) format("woff2"); font-style: italic; }
+  :root {
+    --ivory: #f8f6f1; --ink: #1d1a16; --muted: #77706a; --line: rgba(29, 26, 22, 0.1);
+    --signal: oklch(0.64 0.2 38); --green: #23a26a; --card: #ffffff;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { background: var(--ivory); overflow: hidden; }
+  body { font-family: "Geist", sans-serif; color: var(--ink); -webkit-font-smoothing: antialiased; }
+  #stage { position: relative; overflow: hidden; background: var(--ivory); }
+  .abs { position: absolute; left: 0; top: 0; transform-origin: 0 0; }
+  .grid { position: absolute; inset: 0; background-image: radial-gradient(circle, rgba(29,26,22,0.09) 1.4px, transparent 1.6px); background-size: 28px 28px; }
+  .mask { position: absolute; overflow: hidden; }
+  .serif { font-family: "Instrument Serif", serif; font-weight: 400; letter-spacing: -0.02em; line-height: 1; white-space: nowrap; }
+  .serif i { font-style: italic; color: var(--signal); }
+  .mono { font-family: "Geist Mono", monospace; }
+  .eyebrow { font-family: "Geist Mono", monospace; font-size: 20px; letter-spacing: 0.22em; text-transform: uppercase; color: var(--muted); white-space: nowrap; display: flex; align-items: center; gap: 14px; }
+  .eyebrow b { width: 10px; height: 10px; border-radius: 50%; background: var(--signal); display: inline-block; }
+  .steps { display: flex; gap: 34px; font-family: "Geist Mono", monospace; font-size: 19px; letter-spacing: 0.06em; white-space: nowrap; }
+  .steps span { color: var(--muted); }
+  .steps span em { font-style: normal; opacity: 0.55; margin-right: 8px; }
+  .panel { position: absolute; left: 0; top: 0; width: 640px; transform-origin: 0 0; }
+  .card { position: absolute; background: var(--card); border: 1px solid var(--line); border-radius: 26px; box-shadow: 0 1px 2px rgba(0,0,0,0.04), 0 40px 80px -40px rgba(40, 30, 20, 0.35); overflow: hidden; }
+  .hdr { position: absolute; left: 30px; top: 26px; right: 30px; display: flex; align-items: center; justify-content: space-between; font-size: 22px; font-weight: 500; }
+  .hdr .t { padding-left: 36px; }
+  .pill { font-family: "Geist Mono", monospace; font-size: 16px; color: var(--muted); border: 1px solid var(--line); background: #f4f2ee; border-radius: 9px; padding: 4px 11px; white-space: nowrap; }
+  .live { color: var(--green); border-color: rgba(35,162,106,0.35); background: rgba(35,162,106,0.1); font-weight: 600; display: flex; align-items: center; gap: 8px; }
+  .live b { width: 8px; height: 8px; border-radius: 50%; background: var(--green); display: inline-block; }
+  .row { position: absolute; left: 18px; right: 18px; height: 72px; display: flex; align-items: center; gap: 16px; padding: 0 12px; border-bottom: 1px dashed var(--line); }
+  .ico { width: 42px; height: 42px; border-radius: 50%; background: var(--ink); color: var(--ivory); display: grid; place-items: center; font-family: "Geist Mono", monospace; font-size: 19px; flex: none; }
+  .row .m { flex: 1; min-width: 0; }
+  .row .a { font-size: 19px; font-weight: 500; }
+  .row .b { font-family: "Geist Mono", monospace; font-size: 15px; color: var(--muted); margin-top: 3px; }
+  .row .v { font-family: "Geist Mono", monospace; font-size: 17px; text-align: right; }
+  .bar { position: absolute; border-radius: 10px 10px 4px 4px; transform-origin: 50% 100%; }
+  .val { position: absolute; font-family: "Geist Mono", monospace; font-size: 18px; text-align: center; width: 110px; white-space: nowrap; }
+  .lab { position: absolute; font-size: 17px; color: var(--muted); text-align: center; width: 112px; white-space: nowrap; }
+  .leak { position: absolute; white-space: nowrap; display: flex; align-items: center; gap: 10px; border-radius: 999px; background: var(--signal); color: #fff; padding: 10px 18px; font-size: 18px; font-weight: 600; box-shadow: 0 14px 30px -14px rgba(220, 80, 30, 0.7); transform-origin: 0% 50%; }
+  .leak .tag { font-family: "Geist Mono", monospace; font-size: 14px; letter-spacing: 0.12em; background: rgba(255,255,255,0.22); padding: 3px 8px; border-radius: 7px; }
+  .dot { position: absolute; border-radius: 50%; }
+  .plane { position: absolute; top: -20%; height: 140%; transform-origin: 0 0; }
+  .logo { position: absolute; border-radius: 27%; background: var(--ink); transform-origin: 50% 50%; }
+  .logo .lb { position: absolute; background: var(--ivory); border-radius: 999px; transform-origin: 50% 100%; }
+</style>
+</head>
+<body>
+<div id="stage"></div>
+<script>
+/* ---------- Layouts: anchors for caption, panel, steps and end card ---------- */
+const LAYOUTS = {
+  wide: {
+    W: 1920, H: 1080,
+    eyebrow: { x: 150, y: 352 }, cap: { x: 150, y: 402, size: 112 }, steps: { x: 150, y: 676 },
+    region: { x: 860, w: 1060 }, cx: 1420, cy: 540, k: 1.2, span: 1180,
+    zoomAt: [1420, 282], zoom: 1.28, end: "row", logo: 168, word: 148,
+  },
+  tall: {
+    W: 1080, H: 1350,
+    eyebrow: { x: 90, y: 92 }, cap: { x: 90, y: 136, size: 104 }, steps: { x: 90, y: 382 },
+    region: { x: 0, w: 1080 }, cx: 540, cy: 878, k: 1.3, span: 1000,
+    zoomAt: [540, 598], zoom: 1.25, end: "stack", logo: 210, word: 132,
+  },
+};
+const params = new URLSearchParams(location.search);
+const L = LAYOUTS[params.get("layout") || "wide"];
+const { W, H } = L;
+const K = L.k;
+const PW = 640;
+
+/* ---------- Math ---------- */
+const clamp = (v, a = 0, b = 1) => Math.min(b, Math.max(a, v));
+const seg = (t, a, b) => clamp((t - a) / (b - a));
+const smooth = (u) => u * u * (3 - 2 * u);
+const out4 = (u) => 1 - Math.pow(1 - u, 4);
+const over = (u) => 1 + 2.32 * Math.pow(u - 1, 3) + 1.32 * Math.pow(u - 1, 2);
+const lerp = (a, b, u) => a + (b - a) * u;
+const arc = (p, q, u, h) => [lerp(p[0], q[0], u), lerp(p[1], q[1], u) - h * Math.sin(Math.PI * u)];
+function mulberry32(a) { return function () { a |= 0; a = (a + 0x6d2b79f5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
+const fmt = (n) => Math.round(n).toLocaleString("en-US");
+const rnd = mulberry32(5);
+
+/* ---------- DOM helpers ---------- */
+const stage = document.getElementById("stage");
+stage.style.width = W + "px"; stage.style.height = H + "px";
+function el(tag, cls, parent, html) { const e = document.createElement(tag); if (cls) e.className = cls; if (html != null) e.innerHTML = html; (parent || stage).appendChild(e); return e; }
+function put(e, x, y, s = 1, o = 1, extra = "") { e.style.transform = `translate(${x}px, ${y}px) scale(${s}) ${extra}`; e.style.opacity = o; }
+
+/* ---------- Main scene, inside a zoom wrapper for the opening pull-back ---------- */
+const main = el("div", "abs", stage); main.style.width = W + "px"; main.style.height = H + "px";
+el("div", "grid", main);
+
+const eyebrow = el("div", "eyebrow abs", main, "<b></b>SignalFlow · Growth intelligence");
+eyebrow.style.left = L.eyebrow.x + "px"; eyebrow.style.top = L.eyebrow.y + "px";
+
+function caption(lines) {
+  const size = L.cap.size;
+  return lines.map((html, i) => {
+    const m = el("div", "mask", main);
+    m.style.left = L.cap.x - 10 + "px"; m.style.top = L.cap.y + i * size * 1.02 + "px";
+    m.style.height = size * 1.16 + "px"; m.style.width = (L.end === "row" ? L.region.x - L.cap.x + 20 : W - L.cap.x) + "px";
+    const s = el("div", "serif", m, html); s.style.fontSize = size + "px"; s.style.paddingLeft = "10px"; s.style.paddingTop = size * 0.06 + "px";
+    return s;
+  });
+}
+// [lines, in, out]
+const CAPS = [
+  [["One line", "of <i>code.</i>"], 0.55, 1.75],
+  [["Every visit,", "<i>decoded.</i>"], 1.85, 3.9],
+  [["Find the gate", "that <i>leaks.</i>"], 4.0, 6.9],
+  [["Test the fix.", "Ship the <i>winner.</i>"], 7.0, 9.5],
+  [["See who is", "about to <i>leave.</i>"], 9.6, 99],
+].map(([lines, a, b]) => ({ els: caption(lines), a, b }));
+
+const steps = el("div", "steps abs", main, ["Track", "Funnels", "Tests", "Churn"].map((s, i) => `<span><em>0${i + 1}</em>${s}</span>`).join(""));
+steps.style.left = L.steps.x + "px"; steps.style.top = L.steps.y + "px";
+const stepSpans = [...steps.querySelectorAll("span")];
+const stepLine = el("div", "abs", main); stepLine.style.height = "3px"; stepLine.style.borderRadius = "2px"; stepLine.style.background = "var(--signal)";
+
+/* ---------- Panel region (clipped, soft left edge in the wide layout) ---------- */
+const region = el("div", "abs", main);
+region.style.cssText += `left:${L.region.x}px;width:${L.region.w}px;height:${H}px;overflow:hidden;` + (L.end === "row" ? "-webkit-mask-image:linear-gradient(to right,transparent,#000 90px);" : "");
+
+const PH = [600, 520, 520, 560];
+const panels = PH.map((h) => { const p = el("div", "panel", region); p.style.height = h + "px"; return p; });
+
+/* Panel 0: tracker line, then the live feed */
+const P0 = panels[0];
+const code = el("div", "card", P0); code.style.cssText += "left:0;top:0;width:640px;height:170px;background:#1d1a16;border-color:#1d1a16";
+const lights = el("div", "abs", code); lights.style.cssText += "left:26px;top:24px;display:flex;gap:9px";
+["#e86b4f", "#e7b54a", "#5fbf7b"].forEach((c) => { const d = el("span", "", lights); d.style.cssText = `width:12px;height:12px;border-radius:50%;background:${c};display:inline-block;opacity:.85`; });
+const fname = el("div", "mono abs", code, "index.html"); fname.style.cssText += "left:96px;top:20px;font-size:15px;color:#8f877e";
+const CODE = [
+  [["<", "#8f877e"], ["script", "#f08a5d"], [" src", "#d9b26a"], ["=", "#8f877e"], ['"/sf.js"', "#f3efe8"]],
+  [["  data-site", "#d9b26a"], ["=", "#8f877e"], ['"my-store"', "#f3efe8"], [" defer", "#d9b26a"], ["></", "#8f877e"], ["script", "#f08a5d"], [">", "#8f877e"]],
+];
+const codeLines = CODE.map((_, i) => { const l = el("div", "mono abs", code); l.style.cssText += `left:28px;top:${66 + i * 40}px;font-size:22px;white-space:pre`; return l; });
+const CODE_LEN = CODE.map((toks) => toks.reduce((n, [s]) => n + s.length, 0));
+const caret = el("div", "abs", code); caret.style.cssText += "width:12px;height:26px;background:var(--signal);border-radius:2px";
+function typeLine(i, n) {
+  let left = n, html = "";
+  for (const [s, c] of CODE[i]) { if (left <= 0) break; const part = s.slice(0, left); left -= part.length; html += `<span style="color:${c}">${part.replace(/</g, "&lt;").replace(/>/g, "&gt;")}</span>`; }
+  codeLines[i].innerHTML = html;
+}
+const feed = el("div", "card", P0); feed.style.cssText += "left:0;top:194px;width:640px;height:406px";
+el("div", "hdr", feed, `<span class="t">Live events</span><span class="pill live"><b></b>LIVE</span>`);
+const EVENTS = [
+  { t: 2.2, i: "◎", a: "Viewed /pricing", b: "organic · google", v: "38s" },
+  { t: 2.65, i: "+", a: "Signed up", b: "email · june_newsletter", v: "new user" },
+  { t: 3.1, i: "↗", a: "Added to cart", b: "social · summer_drop", v: "$42.00" },
+  { t: 3.55, i: "$", a: "Purchase · 2 items", b: "social · summer_drop", v: "+$84.00", up: true },
+];
+const rows = EVENTS.map((e) => { const r = el("div", "row", feed, `<span class="ico">${e.i}</span><span class="m"><div class="a">${e.a}</div><div class="b">${e.b}</div></span><span class="v" style="${e.up ? "color:var(--green)" : ""}">${e.v}<div class="b">now</div></span>`); return r; });
+
+/* Panel 1: funnel */
+const P1 = panels[1];
+const fcard = el("div", "card", P1); fcard.style.cssText += "left:0;top:0;width:640px;height:520px";
+el("div", "hdr", fcard, `<span class="t">Store funnel</span><span class="pill">5 steps</span>`);
+const FUN = [{ n: "Visit", v: 1906 }, { n: "Product", v: 1123 }, { n: "Cart", v: 300 }, { n: "Checkout", v: 170 }, { n: "Buy", v: 101 }];
+const FB = { base: 440, maxH: 270, x0: 96, step: 112, bw: 66 };
+const fbH = (i) => (FB.maxH * FUN[i].v) / FUN[0].v;
+const fbX = (i) => FB.x0 + i * FB.step;
+const fbars = FUN.map((f, i) => {
+  const b = el("div", "bar", fcard); b.style.cssText += `left:${fbX(i) - FB.bw / 2}px;top:${FB.base - fbH(i)}px;width:${FB.bw}px;height:${fbH(i)}px`;
+  const v = el("div", "val", fcard); const l = el("div", "lab", fcard, f.n);
+  l.style.left = fbX(i) - 56 + "px"; l.style.top = FB.base + 14 + "px";
+  return { b, v, l };
+});
+const base = el("div", "abs", fcard); base.style.cssText += `left:40px;top:${FB.base}px;width:560px;height:2px;background:var(--line)`;
+const LEAK = { x: (fbX(1) + fbX(2)) / 2, y: FB.base - fbH(1) };
+const scan = el("div", "abs", fcard); scan.style.cssText += `top:96px;width:${FB.bw + 30}px;height:${FB.base - 96 + 10}px;border-radius:14px;background:rgba(29,26,22,0.06)`;
+const bracket = el("div", "abs", fcard); bracket.style.cssText += `width:0;border-left:3px dashed var(--signal);height:${fbH(1) - fbH(2)}px`;
+const leak = el("div", "leak", fcard, `<span class="tag">LEAK</span>Product → Cart <span class="mono">−73%</span>`);
+const drips = Array.from({ length: 16 }, () => { const d = el("div", "dot", fcard); const s = 6 + rnd() * 6; d.style.cssText += `width:${s}px;height:${s}px;background:var(--signal)`; return { d, s, t0: 5.8 + rnd() * 0.9, vx: (rnd() - 0.5) * 50, vy: 30 + rnd() * 60, x: (rnd() - 0.5) * 8 }; });
+
+/* Panel 2: experiment */
+const P2 = panels[2];
+const ecard = el("div", "card", P2); ecard.style.cssText += "left:0;top:0;width:640px;height:520px";
+el("div", "hdr", ecard, `<span class="t">Checkout button · A/B test</span><span class="pill">14 days</span>`);
+const tabs = el("div", "abs", ecard); tabs.style.cssText += "left:30px;top:88px;width:580px;height:54px;border-radius:14px;background:#f1eee9";
+const tabHi = el("div", "abs", tabs); tabHi.style.cssText += "top:5px;width:285px;height:44px;border-radius:10px;background:#fff;box-shadow:0 2px 6px rgba(0,0,0,0.08)";
+const tabTxt = ["Control", "Variant B"].map((n, i) => { const t = el("div", "abs", tabs, n); t.style.cssText += `left:${5 + i * 285}px;top:5px;width:285px;height:44px;display:flex;align-items:center;justify-content:center;font-size:19px`; return t; });
+const liftRow = el("div", "abs", ecard); liftRow.style.cssText += "left:30px;top:166px;display:flex;align-items:baseline;gap:12px";
+const liftNum = el("span", "", liftRow); liftNum.style.cssText = "font-size:88px;font-weight:500;letter-spacing:-0.035em;font-variant-numeric:tabular-nums";
+el("span", "", liftRow, "lift in orders").style.cssText = "font-size:21px;color:var(--muted)";
+const sure = el("div", "pill live abs", ecard, "96% sure"); sure.style.cssText += "left:auto;right:30px;top:200px;transform-origin:50% 50%;font-size:17px";
+const winner = el("div", "mono abs", ecard, "WINNER · VARIANT B"); winner.style.cssText += "left:30px;top:282px;font-size:15px;letter-spacing:0.14em;color:var(--signal)";
+const CBV = [12, 16, 22, 28, 35, 44, 54, 66, 80, 94, 112];
+const ebars = CBV.map((_, i) => { const b = el("div", "abs", ecard); const bw = (580 - 100) / 11; b.style.cssText += `left:${30 + i * (bw + 10)}px;top:${520 - 30 - 170}px;width:${bw}px;height:170px;border-radius:7px 7px 3px 3px;transform-origin:50% 100%;background:${i === 10 ? "var(--signal)" : "rgba(29,26,22,0.13)"}`; return b; });
+
+/* Panel 3: churn gauge */
+const P3 = panels[3];
+const ccard = el("div", "card", P3); ccard.style.cssText += "left:0;top:0;width:640px;height:560px";
+el("div", "hdr", ccard, `<span class="t">Churn risk</span><span class="pill">312 customers</span>`);
+const G = { cx: 320, cy: 330, r: 200, ticks: 41, danger: 0.6, value: 0.74 };
+const gsvg = el("div", "abs", ccard);
+gsvg.innerHTML = `<svg width="640" height="360" viewBox="0 0 640 360">${Array.from({ length: G.ticks }, (_, i) => { const a = Math.PI - (Math.PI * i) / (G.ticks - 1); const r2 = i % 5 === 0 ? G.r - 22 : G.r - 14; const f = (n) => Math.round(n * 100) / 100; return `<line data-i="${i}" x1="${f(G.cx + G.r * Math.cos(a))}" y1="${f(G.cy - G.r * Math.sin(a))}" x2="${f(G.cx + r2 * Math.cos(a))}" y2="${f(G.cy - r2 * Math.sin(a))}" stroke-width="${i % 5 === 0 ? 3 : 2}" stroke-linecap="round"/>`; }).join("")}</svg>`;
+const gticks = [...gsvg.querySelectorAll("line")];
+const gval = el("div", "abs", ccard); gval.style.cssText += `left:0;width:640px;top:${G.cy - 118}px;text-align:center;font-size:96px;font-weight:500;letter-spacing:-0.04em;font-variant-numeric:tabular-nums`;
+const glab = el("div", "abs", ccard, "Likelihood to leave in 30 days"); glab.style.cssText += `left:0;width:640px;top:${G.cy - 12}px;text-align:center;font-size:18px;color:var(--muted)`;
+el("div", "mono abs", ccard, "0.0").style.cssText += `left:${G.cx - G.r - 18}px;top:${G.cy + 10}px;font-size:15px;color:var(--muted)`;
+el("div", "mono abs", ccard, "1.0").style.cssText += `left:${G.cx + G.r - 14}px;top:${G.cy + 10}px;font-size:15px;color:var(--muted)`;
+const cust = el("div", "abs", ccard); cust.style.cssText += "left:30px;top:388px;width:580px;height:142px;border-radius:18px;border:1px solid var(--line);background:#faf9f6";
+el("div", "abs", cust, `<span class="ico" style="width:38px;height:38px;font-family:Geist;font-size:17px">L</span>`).style.cssText += "left:20px;top:18px";
+el("div", "abs", cust, "Lumen Supply Co.").style.cssText += "left:72px;top:25px;font-size:20px;font-weight:500";
+const atRisk = el("div", "abs", cust, `<span class="mono" style="font-size:14px;letter-spacing:.12em">⚠ AT RISK</span>`); atRisk.style.cssText += "left:auto;right:20px;top:21px;padding:6px 12px;border-radius:9px;border:1px solid rgba(220,80,30,.35);background:rgba(220,80,30,.1);color:var(--signal);font-weight:600;transform-origin:50% 50%";
+el("div", "abs", cust, `<div style="font-size:15px;color:var(--muted)">Monthly revenue</div><div class="mono" style="font-size:20px;margin-top:6px">$1,240.00</div>`).style.cssText += "left:20px;top:76px";
+el("div", "abs", cust, `<div style="font-size:15px;color:var(--muted)">Usage, 30 days</div><div class="mono" style="font-size:20px;margin-top:6px;color:var(--signal)">−42%</div>`).style.cssText += "left:300px;top:76px";
+const sparks = Array.from({ length: 14 }, (_, k) => { const d = el("div", "dot", ccard); const s = 6 + rnd() * 7; d.style.cssText += `width:${s}px;height:${s}px;background:${k % 3 === 0 ? "var(--ink)" : "var(--signal)"}`; const a = -Math.PI * (0.15 + rnd() * 0.7); const sp = 260 + rnd() * 320; return { d, s, t0: 11.05 + (k >= 8 ? 0.05 : 0), vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, ox: 520 + rnd() * 70 }; });
+
+/* ---------- Planes and end card ---------- */
+const planes = [{ c: "var(--signal)", w: 0.16, d: 0.0 }, { c: "#f3a27c", w: 0.1, d: 0.06 }, { c: "var(--signal)", w: 2.0, d: 0.12 }].map((p) => { const e = el("div", "plane", stage); e.style.background = p.c; e.style.width = W * p.w + "px"; return { ...p, e }; });
+const endS = el("div", "abs", stage); endS.style.width = W + "px"; endS.style.height = H + "px"; endS.style.background = "var(--ivory)";
+el("div", "grid", endS);
+const endBox = el("div", "abs", endS); endBox.style.cssText += `width:${W}px;height:${H}px;display:flex;align-items:center;justify-content:center;flex-direction:column`;
+const lock = el("div", "", endBox); lock.style.cssText = `display:flex;align-items:center;gap:${L.end === "row" ? 44 : 0}px;flex-direction:${L.end === "row" ? "row" : "column"}`;
+const logoSlot = el("div", "", lock); logoSlot.style.cssText = `width:${L.logo}px;height:${L.logo}px;position:relative;${L.end === "stack" ? "margin-bottom:40px" : ""}`;
+const wordMask = el("div", "", lock); wordMask.style.cssText = `overflow:hidden;padding:0 6px ${L.word * 0.12}px`;
+const word = el("div", "", wordMask, "SignalFlow"); word.style.cssText = `font-size:${L.word}px;font-weight:600;letter-spacing:-0.045em;line-height:1.05`;
+const tagMask = el("div", "", endBox); tagMask.style.cssText = `overflow:hidden;margin-top:${L.end === "row" ? 30 : 26}px;padding-bottom:10px`;
+const tag = el("div", "serif", tagMask, "Find where your <i>growth leaks.</i>"); tag.style.fontSize = (L.end === "row" ? 64 : 62) + "px";
+const sub = el("div", "eyebrow", endBox, "<b></b>Track · Funnels · Tests · Churn · Free, no login"); sub.style.cssText += `margin-top:${L.end === "row" ? 34 : 30}px;font-size:${L.end === "row" ? 21 : 18}px`;
+const logo = el("div", "logo", logoSlot); logo.style.cssText += `left:0;top:0;width:${L.logo}px;height:${L.logo}px`;
+const LB = [[5, 13, 6], [9.6, 10, 9], [14.2, 7, 12]].map(([x, y, h]) => { const b = el("div", "lb", logo); const k = L.logo / 24; b.style.cssText += `left:${x * k}px;top:${y * k}px;width:${2.6 * k}px;height:${h * k}px`; return b; });
+// Planes sit above the end card so the swap happens under full coverage.
+planes.forEach((p) => stage.appendChild(p.e));
+
+/* ---------- Hero dot, always on top ---------- */
+const hero = el("div", "dot", stage); hero.style.cssText += "width:100px;height:100px;left:-50px;top:-50px;background:var(--signal)";
+const heroRing = el("div", "dot", stage); heroRing.style.cssText += "width:100px;height:100px;left:-50px;top:-50px;border:3px solid var(--signal)";
+
+/* ---------- Measured anchors (fonts are loaded first) ---------- */
+let A = {};
+function measure() {
+  const probe = el("span", "mono", code, "0000000000"); probe.style.cssText = "font-size:22px;position:absolute;visibility:hidden;white-space:pre";
+  A.cw = probe.getBoundingClientRect().width / 10; probe.remove();
+  const r = logoSlot.getBoundingClientRect(); const k = L.logo / 24;
+  A.logoDot = [r.left + 18.6 * k, r.top + 5.4 * k]; A.logoDotD = 3.8 * k;
+  const sr = steps.getBoundingClientRect();
+  A.steps = stepSpans.map((s) => { const b = s.getBoundingClientRect(); return [b.left - sr.left, b.width]; });
+}
+
+/* ---------- Timing ---------- */
+const PANS = [[3.9, 4.5], [6.9, 7.5], [9.5, 10.1]];
+const camAt = (t) => PANS.reduce((c, [a, b]) => c + smooth(seg(t, a, b)), 0);
+const SWAP = 12.75; // the big plane covers the frame from about 12.69 s to 12.81 s
+const TYPE = [[-0.1, 0.86], [0.92, 1.45]];
+
+/* Screen position of a point inside panel i at time t. */
+function P(i, lx, ly, t) {
+  const ox = L.cx - (K * PW) / 2 + (i - camAt(t)) * L.span;
+  const oy = L.cy - (K * PH[i]) / 2;
+  return [ox + K * lx, oy + K * ly];
+}
+
+/* ---------- Render one frame at time t. Pure function of t. ---------- */
+function renderAt(t) {
+  /* Opening pull-back from the code line */
+  const z = lerp(L.zoom, 1, smooth(seg(t, 0, 1.4)));
+  main.style.transformOrigin = `${L.zoomAt[0]}px ${L.zoomAt[1]}px`;
+  main.style.transform = `scale(${z})`;
+  const zp = (p) => [(p[0] - L.zoomAt[0]) * z + L.zoomAt[0], (p[1] - L.zoomAt[1]) * z + L.zoomAt[1]];
+
+  main.style.display = t < SWAP ? "block" : "none";
+  endS.style.display = t >= SWAP ? "block" : "none";
+
+  const ebu = out4(seg(t, 0.15, 0.6));
+  eyebrow.style.opacity = ebu; eyebrow.style.transform = `translateY(${(1 - ebu) * 16}px)`;
+
+  /* Captions: clipped baselines, out upward, next in from below */
+  const sz = L.cap.size * 1.22;
+  CAPS.forEach(({ els, a, b }) => els.forEach((s, i) => {
+    const inn = out4(seg(t, a + i * 0.09, a + 0.45 + i * 0.09)); const ex = smooth(seg(t, b - 0.12 + i * 0.05, b + 0.2 + i * 0.05));
+    s.style.transform = `translateY(${(1 - inn) * sz - ex * sz}px)`;
+  }));
+
+  /* Steps: active label and the sliding underline */
+  const cam = camAt(t);
+  const stu = out4(seg(t, 1.7, 2.1));
+  steps.style.opacity = stu; steps.style.transform = `translateY(${(1 - stu) * 12}px)`;
+  stepSpans.forEach((s, i) => { const on = clamp(1 - Math.abs(cam - i)); s.style.color = `color-mix(in oklch, var(--ink) ${Math.round(on * 100)}%, var(--muted))`; });
+  const i0 = Math.floor(cam), f = cam - i0, i1 = Math.min(3, i0 + 1);
+  const lx = lerp(A.steps[i0][0], A.steps[i1][0], f), lw = lerp(A.steps[i0][1], A.steps[i1][1], f);
+  put(stepLine, L.steps.x + lx, L.steps.y + 34, 1, stu);
+  stepLine.style.width = lw + "px";
+
+  /* Panels follow the camera */
+  panels.forEach((p, i) => { const [x, y] = P(i, 0, 0, t); p.style.transform = `translate(${x - L.region.x}px, ${y}px) scale(${K})`; p.style.display = Math.abs(i - cam) < 1.2 ? "block" : "none"; });
+
+  /* 01 Track: typing, Enter, the feed */
+  let ln = 0, col = 0;
+  TYPE.forEach(([a, b], i) => { const n = Math.round(CODE_LEN[i] * seg(t, a, b)); typeLine(i, n); if (t >= a) { ln = i; col = n; } });
+  const blink = t > 1.6 ? (Math.floor(t * 2.2) % 2 === 0 ? 1 : 0) : 1;
+  put(caret, 28 + col * A.cw + 2, 66 + ln * 40 + 2, 1, t > 1.62 ? 0 : blink);
+  const fu = out4(seg(t, 1.65, 2.05));
+  feed.style.opacity = fu; feed.style.transform = `translateY(${(1 - fu) * 30}px)`;
+  EVENTS.forEach((e, i) => {
+    const r = rows[i];
+    const u = seg(t, e.t, e.t + 0.32);
+    const slot = EVENTS.reduce((n, o, j) => n + (j > i ? smooth(seg(t, o.t, o.t + 0.32)) : 0), 0);
+    r.style.transform = `translateY(${74 + slot * 76 - (1 - out4(u)) * 14}px)`;
+    r.style.opacity = u > 0 ? out4(u) : 0;
+  });
+
+  /* 02 Funnels */
+  fbars.forEach(({ b, v, l }, i) => {
+    const u = seg(t, 4.45 + i * 0.07, 5.0 + i * 0.07); const g = u === 0 ? 0 : over(u);
+    b.style.transform = `scaleY(${Math.max(0, g)})`; b.style.opacity = u > 0 ? 1 : 0;
+    const dim = i === 1 || i === 2 ? 1 : lerp(1, 0.32, smooth(seg(t, 5.6, 5.9)));
+    b.style.background = i === 1 ? "var(--ink)" : `rgba(29,26,22,${0.82 * dim + 0.06})`;
+    const vu = out4(seg(t, 4.6 + i * 0.07, 5.1 + i * 0.07));
+    v.textContent = fmt(FUN[i].v * smooth(u));
+    put(v, fbX(i) - 55, FB.base - fbH(i) * Math.max(0, g) - 32 + (1 - vu) * 8, 1, vu * (i === 1 || i === 2 ? 1 : lerp(1, 0.45, smooth(seg(t, 5.6, 5.9)))));
+    l.style.opacity = vu;
+  });
+  const su = smooth(seg(t, 5.2, 5.6));
+  put(scan, lerp(fbX(0), LEAK.x, su) - (FB.bw + 30) / 2, 0, 1, seg(t, 5.15, 5.25) * (1 - smooth(seg(t, 5.65, 6.0))));
+  bracket.style.transformOrigin = "0 0";
+  bracket.style.opacity = seg(t, 5.66, 5.7);
+  bracket.style.transform = `translate(${LEAK.x - 1.5}px, ${LEAK.y}px) scaleY(${out4(seg(t, 5.68, 5.95))})`;
+  const lu = seg(t, 5.68, 5.88);
+  put(leak, 300, 150, lu === 0 ? 0.6 : lerp(1.35, 1, over(lu)), smooth(seg(t, 5.68, 5.73)));
+  drips.forEach((p) => { const dt = t - p.t0; if (dt < 0 || dt > 1) { p.d.style.opacity = 0; return; } const x = LEAK.x + p.x + p.vx * dt, y = LEAK.y + 20 + p.vy * dt + 0.5 * 1300 * dt * dt; put(p.d, x - p.s / 2, y - p.s / 2, 1, (1 - smooth(seg(y, FB.base - 60, FB.base - 8))) * 0.9); });
+
+  /* 03 Tests */
+  const tu = smooth(seg(t, 7.6, 7.82));
+  tabHi.style.transform = `translateX(${5 + tu * 285}px)`;
+  tabTxt.forEach((x, i) => { x.style.color = (i === 1 ? tu : 1 - tu) > 0.5 ? "var(--ink)" : "var(--muted)"; });
+  liftNum.textContent = "+" + (6.9 * out4(seg(t, 7.8, 8.3))).toFixed(1) + "%";
+  ebars.forEach((b, i) => { const u = seg(t, 7.85 + i * 0.035, 8.3 + i * 0.035); b.style.transform = `scaleY(${u === 0 ? 0.02 : (CBV[i] / 112) * over(u)})`; });
+  const s2 = seg(t, 8.42, 8.6); sure.style.transform = `scale(${s2 === 0 ? 0.6 : over(s2)})`; sure.style.opacity = s2 > 0 ? 1 : 0;
+  const wu = out4(seg(t, 8.5, 8.85)); winner.style.opacity = wu; winner.style.transform = `translateY(${(1 - wu) * 8}px)`;
+
+  /* 04 Churn */
+  const gv = G.value * smooth(seg(t, 10.2, 11.0));
+  const lit = Math.round(gv * (G.ticks - 1));
+  const danger = Math.round(G.danger * (G.ticks - 1));
+  gticks.forEach((ln, i) => ln.setAttribute("stroke", i <= lit && t >= 10.2 ? (i >= danger ? "var(--signal)" : "color-mix(in oklch, var(--signal) 45%, transparent)") : "rgba(29,26,22,0.14)"));
+  gval.textContent = gv.toFixed(2);
+  gval.style.color = gv >= G.danger ? "var(--signal)" : "var(--ink)";
+  const ar = seg(t, 10.95, 11.05), arS = seg(t, 11.05, 11.25);
+  const arScale = t < 11.05 ? lerp(1.7, 1, smooth(ar)) : 1 - 0.06 * Math.sin(Math.PI * arS) * (1 - arS);
+  atRisk.style.opacity = smooth(seg(t, 10.95, 11.0)); atRisk.style.transform = `scale(${arScale})`;
+  const shake = t >= 11.05 && t < 11.3 ? Math.sin((t - 11.05) * 70) * 5 * (1 - seg(t, 11.05, 11.3)) : 0;
+  cust.style.transform = `translateX(${shake}px)`;
+  sparks.forEach((p) => { const dt = t - p.t0; if (dt < 0 || dt > 0.85) { p.d.style.opacity = 0; return; } const x = p.ox + p.vx * dt, y = 400 + p.vy * dt + 0.5 * 2000 * dt * dt; put(p.d, x - p.s / 2, y - p.s / 2, 1, 1 - smooth(seg(dt, 0.4, 0.85))); });
+
+  /* Planes */
+  planes.forEach((p) => {
+    const u = smooth(seg(t, 12.2 + p.d, 13.0 + p.d));
+    const x = lerp(-W * (p.w + 0.45), W + Math.tan((18 * Math.PI) / 180) * 1.2 * H + 20, u);
+    p.e.style.display = u > 0 && u < 1 ? "block" : "none";
+    p.e.style.transform = `translateX(${x}px) skewX(-18deg)`;
+  });
+
+  /* End card */
+  const lgu = seg(t, 13.0, 13.35);
+  logo.style.transform = `scale(${lgu === 0 ? 0.5 : lerp(0.5, 1, over(lgu))})`; logo.style.opacity = smooth(seg(t, 13.0, 13.08));
+  LB.forEach((b, i) => { const u = seg(t, 13.2 + i * 0.06, 13.5 + i * 0.06); b.style.transform = `scaleY(${u === 0 ? 0 : over(u)})`; });
+  word.style.transform = `translateY(${(1 - out4(seg(t, 13.85, 14.3))) * L.word * 1.2}px)`;
+  tag.style.transform = `translateY(${(1 - out4(seg(t, 14.0, 14.45))) * 90}px)`;
+  const sbu = out4(seg(t, 14.2, 14.6)); sub.style.opacity = sbu; sub.style.transform = `translateY(${(1 - sbu) * 14}px)`;
+
+  /* Hero dot: leaves the typed line, rides every module, seats in the logo */
+  const caretEnd = (tt) => P(0, 28 + CODE_LEN[1] * A.cw + 8, 66 + 40 + 15, tt);
+  const feedDot = (tt) => P(0, 44, 194 + 41, tt);
+  const barCorner = (tt) => P(1, fbX(1) + FB.bw / 2 - 4, LEAK.y + 2, tt);
+  const leakPt = (tt) => P(1, LEAK.x, LEAK.y, tt);
+  const testDot = (tt) => P(2, 44, 41, tt);
+  const gaugePt = (tt, v) => { const a = Math.PI - Math.PI * v; return P(3, G.cx + (G.r + 16) * Math.cos(a), G.cy - (G.r + 16) * Math.sin(a), tt); };
+  let pos, d = 22 * K, alpha = 1, ring = 0;
+  if (t < 1.6) { alpha = 0; pos = zp(caretEnd(t)); }
+  else if (t < 2.15) { const u = smooth(seg(t, 1.62, 2.1)); pos = arc(zp(caretEnd(t)), zp(feedDot(t)), u, 70); d *= t < 1.7 ? out4(seg(t, 1.6, 1.7)) : 1; }
+  else if (t < 3.9) { pos = feedDot(t); ring = ((t - 2.15) % 0.9) / 0.9; }
+  else if (t < 5.2) { pos = arc(feedDot(t), barCorner(t), smooth(seg(t, 3.9, 4.5)), 140); }
+  else if (t < 6.9) { pos = arc(barCorner(t), leakPt(t), smooth(seg(t, 5.2, 5.6)), 20); ring = t > 5.75 ? ((t - 5.75) % 0.8) / 0.8 : 0; }
+  else if (t < 9.5) { pos = arc(leakPt(t), testDot(t), smooth(seg(t, 6.9, 7.5)), 140); ring = t > 7.6 ? ((t - 7.6) % 0.9) / 0.9 : 0; }
+  else if (t < SWAP) { pos = t < 10.2 ? arc(testDot(t), gaugePt(t, 0), smooth(seg(t, 9.5, 10.1)), 140) : gaugePt(t, gv); alpha = 1 - smooth(seg(t, 12.3, 12.45)); ring = t > 11.05 ? ((t - 11.05) % 0.8) / 0.8 : 0; }
+  else {
+    const from = gaugePt(12.2, G.value);
+    pos = arc(from, A.logoDot, smooth(seg(t, 13.45, 13.8)), -60);
+    d = lerp(22 * K, A.logoDotD, smooth(seg(t, 13.45, 13.8)));
+    alpha = smooth(seg(t, 13.25, 13.42));
+    const seat = seg(t, 13.8, 14.02); d *= 1 + 0.18 * Math.sin(Math.PI * seat) * (1 - seat);
+  }
+  put(hero, pos[0], pos[1], d / 100, alpha);
+  const rs = (d / 100) * (1 + ring * 1.6);
+  put(heroRing, pos[0], pos[1], rs, alpha * (ring > 0 && ring < 1 ? (1 - ring) * 0.55 : 0));
+  heroRing.style.borderWidth = 3 / Math.max(0.2, rs) + "px";
+}
+
+window.renderAt = renderAt;
+document.fonts.ready.then(async () => {
+  await Promise.all(["400 20px Geist", "400 20px 'Geist Mono'", "400 40px 'Instrument Serif'", "italic 400 40px 'Instrument Serif'"].map((f) => document.fonts.load(f)));
+  measure();
+  const q = params.get("t");
+  renderAt(q ? Number(q) : 0);
+  window.ready = true;
+});
+</script>
+</body>
+</html>
