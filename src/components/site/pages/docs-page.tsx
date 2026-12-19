@@ -315,6 +315,7 @@ signalflow.track("purchase", {}, ecommerce); // or POST it as "ecommerce" to /ap
                   <tr><td><code>GA4_PROPERTY_ID</code>, <code>GA4_SERVICE_ACCOUNT_JSON</code></td><td>The Google Analytics dashboard</td></tr>
                   <tr><td><code>EVENT_RETENTION_DAYS</code></td><td>Optional; default 180</td></tr>
                   <tr><td><code>SIGNALFLOW_PUBLIC_READ</code></td><td>Optional; <code>true</code> makes all data public</td></tr>
+                  <tr><td><code>NEXT_PUBLIC_SITE_URL</code></td><td>Optional; your custom domain, for social previews and the sitemap (Vercel fills in its own domain)</td></tr>
                 </tbody>
               </table>
             </div>

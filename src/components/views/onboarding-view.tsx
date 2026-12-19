@@ -58,7 +58,7 @@ export function OnboardingView() {
           <Logo className="size-7" />
           <span className="font-heading text-2xl tracking-tight">SignalFlow</span>
           <span className="ml-3 hidden font-mono text-[11px] tracking-[0.14em] text-muted-foreground uppercase sm:inline">
-            Growth Intelligence Studio
+            Growth Measurement Platform
           </span>
           {hydrated && ws.onboarded && (
             <Button variant="ghost" size="sm" className="ml-auto" onClick={() => router.push("/overview")}>

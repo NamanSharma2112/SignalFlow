@@ -3,6 +3,7 @@
 import { ArrowRight, Check, Copy, Send } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
+import { canReadEvents } from "@/lib/live/access-client";
 import { toast } from "sonner";
 import { ThinkingOrb } from "thinking-orbs";
 import { LiveLine, LiveLineChart, LiveXAxis, LiveYAxis } from "@/components/charts";
@@ -53,8 +54,13 @@ export function TrackerView() {
         // ignore
       }
     };
-    poll();
-    const id = window.setInterval(poll, 2000);
+    let id: number | undefined;
+    canReadEvents().then((ok) => {
+      if (!alive) return;
+      if (!ok) return setLocked(true);
+      poll();
+      id = window.setInterval(poll, 2000);
+    });
     return () => {
       alive = false;
       window.clearInterval(id);
@@ -213,8 +219,17 @@ function SitesPanel() {
         })
         .then((j: { sites: SiteSummary[] }) => alive && setSites(j.sites))
         .catch(() => alive && setSites([]));
-    load();
-    const id = window.setInterval(load, 10_000);
+    let id: number | undefined;
+    canReadEvents().then((ok) => {
+      if (!alive) return;
+      if (!ok) {
+        setSitesLocked(true);
+        setSites([]);
+        return;
+      }
+      load();
+      id = window.setInterval(load, 10_000);
+    });
     return () => {
       alive = false;
       window.clearInterval(id);

@@ -6,6 +6,7 @@ import { useEffect, useState } from "react";
 import { Page, PageHeader, Panel } from "@/components/dashboard/primitives";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { resetReadAccess } from "@/lib/live/access-client";
 
 /** Shown wherever a private endpoint answered 401. */
 export function LockedNotice({ what }: { what: string }) {
@@ -50,11 +51,13 @@ export function AccessView() {
     if (!json.ok) setError(json.error ?? "Couldn't unlock");
     else {
       setKey("");
+      resetReadAccess();
       await refresh();
     }
   }
   async function lock() {
     await fetch("/api/access", { method: "DELETE" });
+    resetReadAccess();
     await refresh();
   }
 

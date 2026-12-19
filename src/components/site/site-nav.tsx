@@ -92,7 +92,7 @@ export function SiteNav() {
             <SheetContent side="right" className="w-[82%] max-w-xs gap-0 p-0">
               <SheetHeader className="border-b">
                 <SheetTitle className="font-heading text-2xl font-normal">SignalFlow</SheetTitle>
-                <SheetDescription>Growth Intelligence Studio</SheetDescription>
+                <SheetDescription>Growth Measurement &amp; Intelligence Platform</SheetDescription>
               </SheetHeader>
               <nav aria-label="Main" className="flex flex-col p-2">
                 {SITE_PAGES.filter((p) => p.href !== "/start").map((p) => {

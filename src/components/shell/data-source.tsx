@@ -3,6 +3,7 @@
 import { AlertTriangle, Check, ChevronDown, Database, Radio, RefreshCw } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useState } from "react";
+import { canReadEvents } from "@/lib/live/access-client";
 import { ThinkingOrb } from "thinking-orbs";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -39,8 +40,9 @@ export function DataSourcePicker() {
   useEffect(() => {
     if (!open) return;
     let alive = true;
-    fetch("/api/sites", { cache: "no-store" })
-      .then((r) => (r.status === 401 ? { sites: [], storage: "memory", locked: true } : r.json()))
+    canReadEvents()
+      .then((ok) => (ok ? fetch("/api/sites", { cache: "no-store" }) : null))
+      .then((r) => (!r || r.status === 401 ? { sites: [], storage: "memory", locked: true } : r.json()))
       .then((j) => alive && setSites(j))
       .catch(() => alive && setSites({ sites: [], storage: "memory" }));
     return () => {
