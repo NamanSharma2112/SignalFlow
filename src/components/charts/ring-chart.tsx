@@ -238,7 +238,7 @@ const RingChartCore = memo(function RingChartCore({
     return data.map((ringData, index) => {
       const { innerRadius, outerRadius } = getRingRadii(index);
       const cornerRadius = (outerRadius - innerRadius) / 2;
-      const progress = ringData.value / ringData.maxValue;
+      const progress = ringData.maxValue > 0 ? ringData.value / ringData.maxValue : 0;
       const progressEndAngle = startAngle + arcRange * progress;
       return {
         bgPath: arcPath(

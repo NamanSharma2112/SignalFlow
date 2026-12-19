@@ -1,24 +1,31 @@
-import { canRead, denied } from "@/lib/access";
+import { currentUser, signedOut } from "@/lib/auth/session";
+import { LAB_SITE } from "@/lib/auth/sites";
+import { listSites } from "@/lib/auth/store";
 import { eventSummary, recentEvents, storageKind } from "@/lib/event-store";
 
-/** The Measurement lab's demo store: readable without a key, but only one browser's own events. */
-const LAB_SITE = "signalflow-lab";
-
 /**
- * Recent tracked events. `?since=<ms>` returns only newer ones, `?site=` one site.
- * Private unless the request has read access; the lab's own events are the exception.
+ * Recent tracked events for the signed-in user's sites. `?since=<ms>` returns
+ * only newer ones, `?site=` one of their sites. The Measurement lab's demo
+ * store is public, but each browser only sees its own visitor's events.
  */
 export async function GET(request: Request) {
   const url = new URL(request.url);
   const since = Number(url.searchParams.get("since") ?? 0) || 0;
   const site = url.searchParams.get("site") ?? undefined;
-  const visitor = url.searchParams.get("visitor") ?? undefined;
+  const visitor = url.searchParams.get("visitor")?.slice(0, 80) || undefined;
   const headers = { "Cache-Control": "no-store" };
 
-  if (!canRead(request)) {
-    if (site !== LAB_SITE || !visitor) return denied();
+  if (site === LAB_SITE) {
+    if (!visitor) return Response.json({ error: "`visitor` is required for the lab" }, { status: 400 });
     const summary = { total: 0, sessions: 0, visitors: 0, byName: [], storage: storageKind() };
-    return Response.json({ events: await recentEvents(since, site, visitor), summary, now: Date.now() }, { headers });
+    return Response.json({ events: await recentEvents(since, [LAB_SITE], visitor), summary, now: Date.now() }, { headers });
   }
-  return Response.json({ events: await recentEvents(since, site, visitor), summary: await eventSummary(), now: Date.now() }, { headers });
+
+  const user = await currentUser(request);
+  if (!user) return signedOut();
+  const mine = (await listSites(user.id)).map((s) => s.id);
+  if (site && !mine.includes(site)) return Response.json({ error: "No such site." }, { status: 404 });
+  const scope = site ? [site] : mine;
+  const [events, summary] = await Promise.all([recentEvents(since, scope, visitor), eventSummary(scope)]);
+  return Response.json({ events, summary, now: Date.now() }, { headers });
 }

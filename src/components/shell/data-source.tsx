@@ -3,10 +3,9 @@
 import { AlertTriangle, Check, ChevronDown, Database, Radio, RefreshCw } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useState } from "react";
-import { canReadEvents } from "@/lib/live/access-client";
+import { sessionReady } from "@/lib/auth/client";
 import { ThinkingOrb } from "thinking-orbs";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { useDataset } from "@/hooks/use-dataset";
 import { fmtNumber } from "@/lib/format";
@@ -16,6 +15,7 @@ import { cn } from "@/lib/utils";
 
 interface SiteSummary {
   site: string;
+  name?: string;
   events: number;
   sessions: number;
   lastSeen: number;
@@ -34,13 +34,13 @@ export function DataSourcePicker() {
   const ws = useWorkspace();
   const [open, setOpen] = useState(false);
   const [sites, setSites] = useState<{ sites: SiteSummary[]; storage: string; locked?: boolean } | null>(null);
-  const [typed, setTyped] = useState("");
   const live = ws.source.kind === "live" ? ws.source.site : null;
 
   useEffect(() => {
     if (!open) return;
     let alive = true;
-    canReadEvents()
+    sessionReady()
+      .then(({ user }) => !!user)
       .then((ok) => (ok ? fetch("/api/sites", { cache: "no-store" }) : null))
       .then((r) => (!r || r.status === 401 ? { sites: [], storage: "memory", locked: true } : r.json()))
       .then((j) => alive && setSites(j))
@@ -65,7 +65,7 @@ export function DataSourcePicker() {
           aria-label={live ? `Data source: live, ${live}` : "Data source: sample data"}
         >
           <span className={cn("size-1.5 rounded-full", live ? "bg-chart-positive" : "bg-chart-5")} aria-hidden />
-          <span className="max-w-[9rem] truncate">{live ? `Live · ${live}` : "Demo data"}</span>
+          <span className="max-w-[9rem] truncate">{live ? `Live · ${sites?.sites.find((x) => x.site === live)?.name ?? live}` : "Demo data"}</span>
           <ChevronDown className="size-3.5 opacity-60" />
         </Button>
       </PopoverTrigger>
@@ -89,43 +89,29 @@ export function DataSourcePicker() {
                 selected={live === s.site}
                 onClick={() => choose(s.site)}
                 icon={<Radio className="size-4 text-chart-positive" />}
-                title={s.site}
-                detail={`${fmtNumber(s.sessions)} visits · ${fmtNumber(s.events)} events · last ${ago(s.lastSeen)}`}
+                title={s.name || s.site}
+                detail={`${fmtNumber(s.sessions)} visits · ${fmtNumber(s.events)} events${s.lastSeen ? ` · last ${ago(s.lastSeen)}` : ""}`}
               />
             ))
           )}
           {sites?.locked && (
             <li className="px-3 py-2 text-xs text-muted-foreground">
-              Tracked sites are private.{" "}
-              <Link href="/access" className="underline underline-offset-2" onClick={() => setOpen(false)}>
-                Enter the access key
+              <Link href="/login" className="underline underline-offset-2" onClick={() => setOpen(false)}>
+                Sign in
               </Link>{" "}
-              to list them.
+              to use your own sites.
             </li>
           )}
           {sites && !sites.locked && sites.sites.length === 0 && (
             <li className="px-3 py-2 text-xs text-muted-foreground">
-              No site has sent events yet.{" "}
-              <Link href="/tracker" className="underline underline-offset-2" onClick={() => setOpen(false)}>
-                Install the tracker
+              No sites yet.{" "}
+              <Link href="/account" className="underline underline-offset-2" onClick={() => setOpen(false)}>
+                Add your site
               </Link>
               .
             </li>
           )}
         </ul>
-        <form
-          className="flex gap-2 border-t p-3"
-          onSubmit={(e) => {
-            e.preventDefault();
-            const v = typed.trim();
-            if (v) choose(v);
-          }}
-        >
-          <Input value={typed} onChange={(e) => setTyped(e.target.value)} placeholder="Or type a data-site id" className="h-8 text-xs" aria-label="Site id" />
-          <Button size="sm" type="submit" disabled={!typed.trim()}>
-            Use
-          </Button>
-        </form>
         {sites?.storage === "memory" && !sites.locked && (
           <p className="border-t px-3 py-2 text-[11px] leading-relaxed text-muted-foreground">
             Events are kept in server memory until a Turso database is connected, so history resets on restart.

@@ -15,7 +15,8 @@ import type { Ga4Report, Ga4Response } from "@/lib/ga4/types";
 import { useWorkspace } from "@/lib/store";
 import type { MetricFormat, TemplateId } from "@/lib/templates";
 import { cn } from "@/lib/utils";
-import { LockedNotice } from "@/components/shell/access";
+import { SignInNotice } from "@/components/shell/access";
+import { sessionReady } from "@/lib/auth/client";
 
 type MetricId = "users" | "sessions" | "views" | "keyEvents" | "engagementRate";
 
@@ -70,8 +71,9 @@ export function AnalyticsView() {
   useEffect(() => {
     let live = true;
     const done = (s: Loaded) => live && setLoaded({ days, state: s });
-    fetch(`/api/ga4?days=${days}`, { cache: "no-store" })
-      .then(async (r) => (r.status === 401 ? null : ((await r.json()) as Ga4Response)))
+    sessionReady()
+      .then(({ user }) => (user ? fetch(`/api/ga4?days=${days}`, { cache: "no-store" }) : null))
+      .then(async (r) => (!r || r.status === 401 ? null : ((await r.json()) as Ga4Response)))
       .then((res) => {
         if (!res) done({ status: "locked", report: sampleGa4Report(days) });
         else if (!res.connected) done({ status: "sample", report: sampleGa4Report(days), missing: res.missing });
@@ -101,7 +103,7 @@ export function AnalyticsView() {
         <>
           {state.status === "sample" && <ConnectBanner missing={state.missing} />}
           {state.status === "error" && <ErrorBanner error={state.error} />}
-          {state.status === "locked" && <LockedNotice what="The connected GA4 property" />}
+          {state.status === "locked" && <SignInNotice what="Your Google Analytics data" />}
           <Dashboard report={state.report} template={ws.template} metric={metric} onMetric={setMetric} />
         </>
       )}
@@ -135,13 +137,14 @@ function ConnectBanner({ missing }: { missing: string[] }) {
       <div className="min-w-0 flex-1">
         <p className="font-medium">Showing sample data. Connect your GA4 property to see your own.</p>
         <p className="mt-1 text-sm text-muted-foreground">
-          Missing: <span className="font-mono text-foreground">{missing.join(", ")}</span>. It takes about five minutes with a
-          service account.
+          {missing.includes("property")
+            ? "Your Google account is connected; choose which property to show."
+            : "Sign in with Google (read-only) or use a service-account key. Only you can see the connected property."}
         </p>
       </div>
       <Button asChild size="sm">
-        <Link href="/docs#ga4">
-          Connect GA4 <ArrowRight data-icon="inline-end" />
+        <Link href="/account#ga4">
+          {missing.includes("property") ? "Choose property" : "Connect GA4"} <ArrowRight data-icon="inline-end" />
         </Link>
       </Button>
     </div>

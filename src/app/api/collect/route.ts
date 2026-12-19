@@ -1,3 +1,7 @@
+import { originMatches } from "@/lib/auth/core";
+import { BUILTIN_SITES } from "@/lib/auth/sites";
+import { siteDomain } from "@/lib/auth/store";
+import { hasDb } from "@/lib/db";
 import { normalise, storeEvent } from "@/lib/event-store";
 
 const CORS = {
@@ -49,6 +53,27 @@ export async function POST(request: Request) {
   const country = request.headers.get("x-vercel-ip-country") ?? "";
   const event = normalise(raw, country);
   if (!event) return new Response("Invalid event", { status: 422, headers: CORS });
+
+  // Only registered sites (and the built-in demo ones) are accepted; a site
+  // with a domain only takes events from pages on that domain.
+  if (hasDb() && !BUILTIN_SITES.has(event.site)) {
+    let domain: string | null;
+    try {
+      domain = await siteDomain(event.site);
+    } catch {
+      domain = ""; // database hiccup: accept rather than lose data
+    }
+    if (domain === null) return new Response("Unknown site ID. Create the site in your SignalFlow account first.", { status: 404, headers: CORS });
+    // SignalFlow's own pages (test events from the tracker page) are always allowed.
+    const origin = request.headers.get("origin");
+    let ownOrigin = false;
+    try {
+      ownOrigin = !!origin && new URL(origin).host === (request.headers.get("x-forwarded-host") ?? request.headers.get("host"));
+    } catch {
+      // "null" or malformed Origin: not ours
+    }
+    if (!ownOrigin && !originMatches(origin, domain)) return new Response("This site only accepts events from " + domain, { status: 403, headers: CORS });
+  }
 
   await storeEvent(event);
   return new Response(null, { status: 202, headers: CORS });

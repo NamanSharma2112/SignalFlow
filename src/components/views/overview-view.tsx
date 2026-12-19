@@ -186,7 +186,7 @@ export function OverviewView() {
               data={channels.slice(0, 5).map((c, i) => ({
                 label: c.label,
                 value: c.stages[0],
-                maxValue: channels[0].stages[0],
+                maxValue: Math.max(channels[0]?.stages[0] ?? 0, 1),
                 color: SERIES_COLORS[i],
               }))}
               size={210}

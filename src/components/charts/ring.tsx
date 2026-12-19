@@ -100,7 +100,7 @@ export const Ring = memo(function Ring({
   const progressComplete = useEnterComplete(progressMount);
 
   const ringData = data[index];
-  const progress = ringData ? ringData.value / ringData.maxValue : 0;
+  const progress = ringData && ringData.maxValue > 0 ? ringData.value / ringData.maxValue : 0;
   const arcRange = endAngle - startAngle;
 
   const animatedProgressPath = useTransform(progressMount, (v) => {

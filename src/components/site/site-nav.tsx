@@ -10,6 +10,7 @@ import { useCommandMenu } from "@/components/command/command-provider";
 import { Logo } from "@/components/logo";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
+import { useSession } from "@/lib/auth/client";
 import { cn } from "@/lib/utils";
 import { SITE_PAGES } from "./pages";
 
@@ -22,6 +23,7 @@ export function SiteNav() {
   const { resolvedTheme, setTheme } = useTheme();
   const { setOpen: openCommand } = useCommandMenu();
   const [menu, setMenu] = useState(false);
+  const session = useSession();
 
   return (
     <header className="sticky top-0 z-40 bg-background/80 backdrop-blur-md supports-[backdrop-filter]:bg-background/70">
@@ -79,8 +81,13 @@ export function SiteNav() {
             <Sun className="hidden dark:block" />
             <Moon className="dark:hidden" />
           </Button>
+          {session.status === "ready" && !session.user && (
+            <Button asChild size="sm" variant="ghost" className="hidden sm:inline-flex">
+              <Link href="/login">Sign in</Link>
+            </Button>
+          )}
           <Button asChild size="sm" className="hidden rounded-full px-4 sm:inline-flex">
-            <Link href="/overview">Open demo</Link>
+            <Link href={session.user ? "/account" : "/overview"}>{session.user ? "Your sites" : "Open demo"}</Link>
           </Button>
 
           <Sheet open={menu} onOpenChange={setMenu}>
@@ -128,6 +135,11 @@ export function SiteNav() {
                 <Button asChild>
                   <Link href="/overview" onClick={() => setMenu(false)}>
                     Open demo
+                  </Link>
+                </Button>
+                <Button asChild variant="outline">
+                  <Link href={session.user ? "/account" : "/login"} onClick={() => setMenu(false)}>
+                    {session.user ? "Your sites" : "Sign in"}
                   </Link>
                 </Button>
               </div>

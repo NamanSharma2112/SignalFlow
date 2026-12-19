@@ -17,10 +17,36 @@ const SCOPE = "https://www.googleapis.com/auth/analytics.readonly";
 const TOKEN_URL = "https://oauth2.googleapis.com/token";
 const API = "https://analyticsdata.googleapis.com/v1beta";
 
-interface Credentials {
+export interface Credentials {
   propertyId: string;
   clientEmail: string;
   privateKey: string;
+}
+
+/** A property plus a way to get an access token for it: a service account or a user's OAuth grant. */
+export interface Ga4Source {
+  propertyId: string;
+  /** Distinguishes cached reports between users reading the same property. */
+  cacheKey: string;
+  token: () => Promise<string>;
+}
+
+export const serviceAccountSource = (c: Credentials, cacheKey = "env"): Ga4Source => ({
+  propertyId: c.propertyId,
+  cacheKey,
+  token: () => serviceAccountToken(c),
+});
+
+/** Parses a pasted service-account JSON key. */
+export function parseServiceAccount(json: string): { clientEmail: string; privateKey: string } | null {
+  try {
+    const p = JSON.parse(json) as { client_email?: unknown; private_key?: unknown; type?: unknown };
+    if (typeof p.client_email !== "string" || typeof p.private_key !== "string") return null;
+    if (!p.private_key.includes("PRIVATE KEY")) return null;
+    return { clientEmail: p.client_email, privateKey: p.private_key.replace(/\\n/g, "\n") };
+  } catch {
+    return null;
+  }
 }
 
 /** The credentials, or the names of the variables that are missing. */
@@ -48,11 +74,12 @@ export function ga4Config(): Credentials | { missing: string[] } {
 
 const b64url = (input: string | Buffer) => Buffer.from(input).toString("base64url");
 
-const tokenCache = globalThis as unknown as { __ga4Token?: { email: string; token: string; expires: number } };
+const tokenCache = globalThis as unknown as { __ga4Tokens?: Map<string, { token: string; expires: number }> };
 
-async function accessToken({ clientEmail, privateKey }: Credentials) {
-  const cached = tokenCache.__ga4Token;
-  if (cached && cached.email === clientEmail && cached.expires > Date.now() + 60_000) return cached.token;
+async function serviceAccountToken({ clientEmail, privateKey }: Pick<Credentials, "clientEmail" | "privateKey">) {
+  const tokens = (tokenCache.__ga4Tokens ??= new Map());
+  const cached = tokens.get(clientEmail);
+  if (cached && cached.expires > Date.now() + 60_000) return cached.token;
 
   const now = Math.floor(Date.now() / 1000);
   const header = b64url(JSON.stringify({ alg: "RS256", typ: "JWT" }));
@@ -68,7 +95,8 @@ async function accessToken({ clientEmail, privateKey }: Credentials) {
   });
   const body = (await res.json()) as { access_token?: string; expires_in?: number; error_description?: string; error?: string };
   if (!res.ok || !body.access_token) throw new Error(`Google sign-in failed: ${body.error_description ?? body.error ?? res.status}`);
-  tokenCache.__ga4Token = { email: clientEmail, token: body.access_token, expires: Date.now() + (body.expires_in ?? 3600) * 1000 };
+  if (tokens.size > 500) tokens.clear();
+  tokens.set(clientEmail, { token: body.access_token, expires: Date.now() + (body.expires_in ?? 3600) * 1000 });
   return body.access_token;
 }
 
@@ -104,8 +132,8 @@ const reportCache = globalThis as unknown as { __ga4Reports?: Map<string, { at: 
 const CACHE_MS = 5 * 60_000;
 
 /** Every report the GA4 dashboard needs, for the last `days` days against the period before. */
-export async function fetchGa4Report(creds: Credentials, days: number): Promise<Ga4Report> {
-  const key = `${creds.propertyId}:${days}`;
+export async function fetchGa4Report(creds: Ga4Source, days: number): Promise<Ga4Report> {
+  const key = `${creds.cacheKey}:${creds.propertyId}:${days}`;
   const cache = (reportCache.__ga4Reports ??= new Map());
   const hit = cache.get(key);
   if (hit && Date.now() - hit.at < CACHE_MS) return hit.report;
@@ -151,7 +179,7 @@ export async function fetchGa4Report(creds: Credentials, days: number): Promise<
     },
   ];
 
-  const token = await accessToken(creds);
+  const token = await creds.token();
   const res = await fetch(`${API}/properties/${encodeURIComponent(creds.propertyId)}:batchRunReports`, {
     method: "POST",
     headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
@@ -217,4 +245,19 @@ export async function fetchGa4Report(creds: Credentials, days: number): Promise<
   };
   cache.set(key, { at: Date.now(), report });
   return report;
+}
+
+/** A one-metric report, to prove the credentials can read the property. Throws Google's message if not. */
+export async function checkAccess(source: Ga4Source) {
+  const token = await source.token();
+  const res = await fetch(`${API}/properties/${encodeURIComponent(source.propertyId)}:runReport`, {
+    method: "POST",
+    headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+    body: JSON.stringify({ dateRanges: [{ startDate: "7daysAgo", endDate: "today" }], metrics: [{ name: "activeUsers" }], limit: 1 }),
+    cache: "no-store",
+  });
+  if (!res.ok) {
+    const body = (await res.json().catch(() => ({}))) as { error?: { message?: string } };
+    throw new Error(body.error?.message ?? `Google Analytics refused the request (${res.status})`);
+  }
 }

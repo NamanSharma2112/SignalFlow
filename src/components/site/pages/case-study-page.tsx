@@ -321,7 +321,7 @@ export function CaseStudyPage() {
         {[
           ["6", "GA4 ecommerce events"],
           ["8", "automated QA rules"],
-          ["30", "unit tests on maths, rules and access"],
+          ["35", "unit tests on maths, rules and account security"],
           ["0", "real customers or orders (demo store)"],
         ].map(([k, v]) => (
           <div key={v} className="bg-card px-5 py-4">
@@ -401,8 +401,9 @@ export function CaseStudyPage() {
                 <code>aggregate()</code> that turns raw events into session-based daily rows for the funnel, campaign and overview dashboards.
               </li>
               <li>
-                <strong>Access.</strong> Writing is open; reading is not. In production, events, live dashboards and a connected GA4 property need an access
-                key (unlocked once per browser at <code>/access</code>). The lab is the exception: each browser can read only its own demo-store events.
+                <strong>Accounts.</strong> Each user registers their sites and gets a tracking ID; the collector only accepts registered IDs from the
+                site&apos;s own domain, and every read is scoped to the signed-in user&apos;s sites. The lab is the exception: each browser can read only its
+                own demo-store events.
               </li>
             </ul>
           </Section>
@@ -610,11 +611,11 @@ export function CaseStudyPage() {
             <h3 className="font-medium text-foreground">Incomplete</h3>
             <ul className="list-disc space-y-1 pl-5">
               <li>No GTM container or GA4 property is connected to the demo; the GTM setup is documented, not exported as a container file.</li>
+              <li>Sign-up emails aren&apos;t verified, and there are no teams: each account is one person with its own sites.</li>
               <li>
-                Reads are protected by one shared access key per deployment (httpOnly cookie or bearer token), not user accounts. Keeping clients apart means one
-                deployment and database each.
+                The collector&apos;s per-IP rate limit is kept in each server instance&apos;s memory, so it slows runaway loops rather than a
+                determined attacker. (Sign-in limits are stored in the database.)
               </li>
-              <li>The rate limit is kept in each server instance&apos;s memory, so it slows runaway loops rather than a determined attacker.</li>
               <li>Personal-data redaction is pattern-based and can miss data that doesn&apos;t look like an email, phone number or name.</li>
               <li>QA runs in the browser over recent events; there is no scheduled server-side audit or alerting.</li>
               <li>Funnel counts mean “reached this step in the session”, not strict order, and journeys across devices aren&apos;t joined.</li>

@@ -23,6 +23,7 @@ import { cn } from "@/lib/utils";
 import { useCommandMenu } from "@/components/command/command-provider";
 import { DataSourcePicker, LiveBanner } from "./data-source";
 import { NAV } from "./nav";
+import { UserMenu } from "./user-menu";
 
 /** Pages built from the workspace dataset, so live mode changes them. */
 const LIVE_PAGES = ["/overview", "/funnels", "/campaigns", "/insights", "/experiments"];
@@ -187,6 +188,7 @@ export function AppShell({ children }: { children: ReactNode }) {
             >
               {hydrated && resolvedTheme === "dark" ? <Sun /> : <Moon />}
             </Button>
+            <UserMenu />
           </div>
         </header>
         <main className="flex-1">

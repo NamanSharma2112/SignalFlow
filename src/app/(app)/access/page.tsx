@@ -1,8 +1,6 @@
-import type { Metadata } from "next";
-import { AccessView } from "@/components/shell/access";
+import { redirect } from "next/navigation";
 
-export const metadata: Metadata = { title: "Access" };
-
+/** The shared access key was replaced by accounts. */
 export default function Page() {
-  return <AccessView />;
+  redirect("/login");
 }

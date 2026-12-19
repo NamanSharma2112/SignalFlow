@@ -8,7 +8,8 @@
  *   local development, but on serverless hosting each instance has its own
  *   memory, so the live feed only sees the events its own instance received.
  */
-import { createClient, type Client } from "@libsql/client";
+import type { Client } from "@libsql/client";
+import { database, hasDb } from "./db.ts";
 import type { EcomItem, Ecommerce } from "./ga4-ecommerce.ts";
 
 export interface TrackedEvent {
@@ -147,47 +148,9 @@ export function normalise(raw: unknown, country: string): TrackedEvent | null {
   };
 }
 
-const hasDb = () => !!process.env.TURSO_DATABASE_URL;
-
-const dbg = globalThis as unknown as { __sfDb?: { client: Client; ready: Promise<unknown> } };
-
-/** One client per server instance; the table is created before first use. */
-function db() {
-  if (!dbg.__sfDb) {
-    const client = createClient({ url: process.env.TURSO_DATABASE_URL!, authToken: process.env.TURSO_AUTH_TOKEN });
-    const ready = client.batch(
-      [
-        `create table if not exists events (
-          id text primary key,
-          site text not null,
-          name text not null,
-          visitor text not null,
-          session text not null,
-          path text not null,
-          title text not null,
-          referrer text not null,
-          utm text not null,
-          screen text not null,
-          lang text not null,
-          country text not null,
-          props text not null,
-          ts integer not null,
-          received_at integer not null
-        )`,
-        "create index if not exists events_site_received on events (site, received_at desc)",
-        "create index if not exists events_received on events (received_at desc)",
-        "create index if not exists events_site_ts on events (site, ts)",
-      ],
-      "write",
-    ).then(() =>
-      // Added after the first release; fails harmlessly once the column exists.
-      client.execute("alter table events add column extra text not null default '{}'").catch(() => undefined),
-    );
-    // A failed setup must be retried on the next request, not cached forever.
-    ready.catch(() => delete dbg.__sfDb);
-    dbg.__sfDb = { client, ready };
-  }
-  return dbg.__sfDb;
+/** One client per server instance, with the schema created (see db.ts). */
+async function db() {
+  return database();
 }
 
 /** Days of events kept; older rows are deleted. EVENT_RETENTION_DAYS overrides (minimum 1). */
@@ -213,8 +176,7 @@ export async function storeEvent(e: TrackedEvent) {
     return;
   }
   try {
-    const { client, ready } = db();
-    await ready;
+    const client = await db();
     await client.execute({
       sql: "insert into events (id, site, name, visitor, session, path, title, referrer, utm, screen, lang, country, props, ts, received_at, extra) values (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
       args: [e.id, e.site, e.name, e.visitor, e.session, e.path, e.title, e.referrer, JSON.stringify(e.utm), e.screen, e.lang, e.country, JSON.stringify(e.props), e.ts, e.receivedAt, JSON.stringify({ ecommerce: e.ecommerce, redacted: e.redacted })],
@@ -236,19 +198,22 @@ function parseExtra(v: unknown): Pick<TrackedEvent, "ecommerce" | "redacted"> {
   }
 }
 
-export async function recentEvents(since = 0, site?: string, visitor?: string): Promise<TrackedEvent[]> {
+const placeholders = (n: number) => Array.from({ length: n }, () => "?").join(",");
+
+/** The newest 100 events after `since` for these sites (and one visitor, if given). */
+export async function recentEvents(since: number, sites: string[], visitor?: string): Promise<TrackedEvent[]> {
+  if (!sites.length) return [];
   const mem = () =>
     buffer
-      .filter((e) => e.receivedAt > since && (!site || e.site === site) && (!visitor || e.visitor === visitor))
+      .filter((e) => e.receivedAt > since && sites.includes(e.site) && (!visitor || e.visitor === visitor))
       .slice(-100)
       .reverse();
   if (!hasDb()) return mem();
   try {
-    const { client, ready } = db();
-    await ready;
+    const client = await db();
     const rs = await client.execute({
-      sql: `select * from events where received_at > ? ${site ? "and site = ?" : ""} ${visitor ? "and visitor = ?" : ""} order by received_at desc limit 100`,
-      args: [since, ...(site ? [site] : []), ...(visitor ? [visitor] : [])],
+      sql: `select * from events where received_at > ? and site in (${placeholders(sites.length)}) ${visitor ? "and visitor = ?" : ""} order by received_at desc limit 100`,
+      args: [since, ...sites, ...(visitor ? [visitor] : [])],
     });
     return rs.rows.map((r) => ({
       id: String(r.id),
@@ -273,31 +238,34 @@ export async function recentEvents(since = 0, site?: string, visitor?: string): 
   }
 }
 
-export async function eventSummary() {
+/** Totals across these sites. */
+export async function eventSummary(sites: string[]) {
   const fromMemory = () => {
     const byName = new Map<string, number>();
     const sessions = new Set<string>();
     const visitors = new Set<string>();
-    for (const e of buffer) {
+    const mine = buffer.filter((e) => sites.includes(e.site));
+    for (const e of mine) {
       byName.set(e.name, (byName.get(e.name) ?? 0) + 1);
       sessions.add(e.session);
       visitors.add(e.visitor);
     }
     return {
-      total: buffer.length,
+      total: mine.length,
       sessions: sessions.size,
       visitors: visitors.size,
       byName: [...byName.entries()].sort((a, b) => b[1] - a[1]).map(([name, count]) => ({ name, count })),
       storage: "memory" as "memory" | "turso",
     };
   };
+  if (!sites.length) return { total: 0, sessions: 0, visitors: 0, byName: [], storage: storageKind() };
   if (!hasDb()) return fromMemory();
   try {
-    const { client, ready } = db();
-    await ready;
+    const client = await db();
+    const where = `where site in (${placeholders(sites.length)})`;
     const [totals, names] = await Promise.all([
-      client.execute("select count(*) as total, count(distinct session) as sessions, count(distinct visitor) as visitors from events"),
-      client.execute("select name, count(*) as count from events group by name order by count desc limit 20"),
+      client.execute({ sql: `select count(*) as total, count(distinct session) as sessions, count(distinct visitor) as visitors from events ${where}`, args: sites }),
+      client.execute({ sql: `select name, count(*) as count from events ${where} group by name order by count desc limit 20`, args: sites }),
     ]);
     const t = totals.rows[0];
     return {
@@ -340,8 +308,7 @@ export async function eventsForSite(site: string, sinceTs: number): Promise<{ ro
     return { rows, truncated: false };
   };
   if (!hasDb()) return fromMemory();
-  const { client, ready } = db();
-  await ready;
+  const client = await db();
   // Newest first so a cap drops the oldest days, then back to time order.
   const rs = await client.execute({
     sql: "select name, visitor, session, path, referrer, utm, screen, props, ts from events where site = ? and ts >= ? order by ts desc limit ?",
@@ -369,11 +336,11 @@ export interface SiteSummary {
   lastSeen: number;
 }
 
-/** Every site that has sent events, busiest first. */
-export async function listSites(): Promise<{ sites: SiteSummary[]; storage: "memory" | "turso" }> {
+/** Event counts for these sites (sites with no events are left out). */
+export async function siteStats(ids: string[]): Promise<{ sites: SiteSummary[]; storage: "memory" | "turso" }> {
   const fromMemory = () => {
     const by = new Map<string, { events: number; sessions: Set<string>; lastSeen: number }>();
-    for (const e of buffer) {
+    for (const e of buffer.filter((x) => ids.includes(x.site))) {
       const s = by.get(e.site) ?? { events: 0, sessions: new Set<string>(), lastSeen: 0 };
       s.events++;
       s.sessions.add(e.session);
@@ -385,13 +352,13 @@ export async function listSites(): Promise<{ sites: SiteSummary[]; storage: "mem
       .sort((a, b) => b.events - a.events);
     return { sites, storage: "memory" as const };
   };
-  if (!hasDb()) return fromMemory();
+  if (!hasDb() || !ids.length) return fromMemory();
   try {
-    const { client, ready } = db();
-    await ready;
-    const rs = await client.execute(
-      "select site, count(*) as events, count(distinct session) as sessions, max(ts) as last_seen from events group by site order by events desc limit 50",
-    );
+    const client = await db();
+    const rs = await client.execute({
+      sql: `select site, count(*) as events, count(distinct session) as sessions, max(ts) as last_seen from events where site in (${placeholders(ids.length)}) group by site`,
+      args: ids,
+    });
     return {
       sites: rs.rows.map((r) => ({ site: String(r.site), events: Number(r.events), sessions: Number(r.sessions), lastSeen: Number(r.last_seen) })),
       storage: "turso",
@@ -425,8 +392,7 @@ export async function health(): Promise<Health> {
   if (!hasDb()) return { ...base, storage: "memory", database: "not-configured" };
   const started = Date.now();
   try {
-    const { client, ready } = db();
-    await ready;
+    const client = await db();
     await client.execute("create table if not exists heartbeat (id integer primary key check (id = 1), instance text not null, at integer not null)");
     const prev = await client.execute("select instance, at from heartbeat where id = 1");
     await client.execute({
@@ -444,4 +410,12 @@ export async function health(): Promise<Health> {
   } catch (error) {
     return { ...base, storage: "turso", database: "error", error: error instanceof Error ? error.message : "Database check failed" };
   }
+}
+
+/** Deletes every event of a site (when its owner deletes it). */
+export async function deleteSiteEvents(site: string) {
+  for (let i = buffer.length - 1; i >= 0; i--) if (buffer[i].site === site) buffer.splice(i, 1);
+  if (!hasDb()) return;
+  const client = await db();
+  await client.execute({ sql: "delete from events where site = ?", args: [site] });
 }

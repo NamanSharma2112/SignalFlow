@@ -68,13 +68,15 @@ npm run dev
 
 **Churn prediction** runs ChurnRate's model inside the app: `src/lib/churn/model.json` holds the 200 trees trained by ChurnRate's own `ml-service` code, and scoring matches its Python service to within 0.0001. No Python server is needed. A score takes ~0.01 ms a customer (20,000 rows in under half a second); the per-customer reasons take ~1 ms and are computed only for the riskiest accounts and the ones you open.
 
-To connect **Google Analytics 4**, give a service account Viewer access to your property and set `GA4_PROPERTY_ID` and `GA4_SERVICE_ACCOUNT_JSON`. Step-by-step instructions are at `/docs#ga4`. Until then `/analytics` shows labelled sample data.
+**Accounts.** People sign up with email and password (or Google, with `GOOGLE_CLIENT_ID`/`GOOGLE_CLIENT_SECRET`), add their sites in `/account` to get a tracking ID, and see only their own sites, events, dashboards and GA4 property. Set `AUTH_SECRET` (32+ random characters) in production. Details: `/docs#access`.
+
+To connect **Google Analytics 4**, each user opens Account → Google Analytics 4 and either connects with Google or pastes a service-account key with Viewer access to their property (`/docs#ga4`). Until then `/analytics` shows labelled sample data.
 
 To persist events, create a free [Turso](https://turso.tech) database and copy `.env.example` to `.env.local` with `TURSO_DATABASE_URL` and `TURSO_AUTH_TOKEN` (a `file:local.db` URL works with no token). The `events` table is created on first use. Without them, events stay in an in-memory buffer, which on serverless hosting is per-instance, so set them for any deployment. `/api/health` confirms the database is reachable and that writes persist across instances.
 
-Reading collected data (events, live dashboards, a connected GA4 property) is private in production: set `SIGNALFLOW_ACCESS_KEY` and unlock a browser at `/access`, or set `SIGNALFLOW_PUBLIC_READ=true` for a deliberately public demo. Events older than `EVENT_RETENTION_DAYS` (default 180) are deleted. See `/docs#access` and `/docs#privacy`.
+Events older than `EVENT_RETENTION_DAYS` (default 180) are deleted. See `/docs#privacy`.
 
-Run the unit tests (funnel maths, experiment statistics, tracking QA rules):
+Run the unit tests (funnel maths, experiment statistics, tracking QA rules, auth security):
 
 ```bash
 npm test
@@ -83,12 +85,15 @@ npm test
 ## Project layout
 
 ```
-src/app/(app)/*            module routes (overview, lab, funnels, social, campaigns, experiments, insights, tracker, access)
+src/app/(app)/*            module routes (overview, lab, funnels, social, campaigns, experiments, insights, tracker, account)
 src/app/api/collect        event collector (CORS, validation, Turso insert)
-src/app/api/events         recent events + summary for live feeds (read access required)
-src/app/api/access         unlock reads with SIGNALFLOW_ACCESS_KEY (httpOnly cookie)
-src/app/api/health         storage, persistence and access status
-src/app/api/ga4            GA4 reports (Analytics Data API, service-account auth)
+src/app/api/auth/*         sign-up, sign-in, sign-out, password reset, Google OAuth
+src/app/api/account        profile, password change, account deletion
+src/app/api/sites          the user's sites (tracking IDs, allowed domain)
+src/app/api/events         recent events + summary for the user's sites
+src/app/api/health         storage, persistence and sign-in status
+src/app/api/ga4            the user's GA4 reports and connection (OAuth or service account)
+src/lib/auth               password hashing, sessions, encryption, account store
 src/app/api/churn          Churn scoring: ChurnRate's XGBoost trees + exact TreeSHAP, in Node
 src/lib/churn              Model export (model.json), feature building, CSV column matching
 src/app/(site)/*           public site: home, product, learn, integrations, docs

@@ -3,7 +3,7 @@
 import { AnimatePresence, motion } from "motion/react";
 import { useEffect, useRef, useState } from "react";
 import { sampleEvent, type FeedEvent } from "@/lib/data";
-import { canReadEvents } from "@/lib/live/access-client";
+import { sessionReady } from "@/lib/auth/client";
 import { timeAgo } from "@/lib/format";
 import type { TemplateDef } from "@/lib/templates";
 import { cn } from "@/lib/utils";
@@ -102,7 +102,7 @@ export function LiveFeed({
     };
     let id: number | undefined;
     // Locked deployments: keep the sample stream, don't poll a 401.
-    canReadEvents().then((ok) => {
+    sessionReady().then(({ user }) => !!user).then((ok) => {
       if (!ok || !alive) return;
       poll();
       id = window.setInterval(poll, 3000);

@@ -9,7 +9,7 @@ const TOC = [
   { id: "ecommerce", label: "GA4 ecommerce & GTM" },
   { id: "privacy", label: "Privacy" },
   { id: "collect-api", label: "Collect API" },
-  { id: "access", label: "Access & security" },
+  { id: "access", label: "Accounts & security" },
   { id: "ga4", label: "Connect Google Analytics 4" },
   { id: "storage", label: "Store events in Turso" },
   { id: "deploy", label: "Deploy on Vercel" },
@@ -161,6 +161,11 @@ signalflow.track("purchase", {}, ecommerce); // or POST it as "ecommerce" to /ap
             </ul>
             <p>Redaction is pattern-based, so don&apos;t send personal data on purpose. Let people opt out, or back in, from your own settings page:</p>
             <CodeBlock title="settings.js" code={`signalflow.optOut();  // stop sending, remembered in localStorage\nsignalflow.optIn();   // resume (unless Do Not Track is on)`} />
+            <p>
+              <strong>Account data.</strong> For each account SignalFlow stores the email, an optional name, a salted password
+              hash (or the Google account ID), session-token hashes and, if connected, encrypted Google credentials. Deleting the
+              account in <code>/account</code> removes all of it, plus its sites and their events.
+            </p>
           </Section>
 
           <Section id="collect-api" title="Collect API">
@@ -186,44 +191,71 @@ signalflow.track("purchase", {}, ecommerce); // or POST it as "ecommerce" to /ap
             </ul>
             <p>
               Read them back from <code>/api/events</code>, which returns the latest 100 and a summary. Add{" "}
-              <code>?since=&lt;ms&gt;</code> for only newer events, or <code>?site=my-site</code> for one site. Reading needs
-              access (below); from a script, send <code>Authorization: Bearer &lt;key&gt;</code>.
+              <code>?since=&lt;ms&gt;</code> for only newer events, or <code>?site=&lt;site ID&gt;</code> for one of your sites.
+              Reading needs a signed-in session and only ever returns your own sites (below).
             </p>
           </Section>
 
-          <Section id="access" title="Access & security">
+          <Section id="access" title="Accounts & security">
             <p>
-              Anyone can <strong>send</strong> events: a tracker on a public page has to. <strong>Reading</strong> is private:
-              collected events, the site list, the live dashboards and a connected GA4 property all need read access. The demo
+              Each person signs up with an email and password (or Google, when the deployment has a Google OAuth client). Everything
+              they collect belongs to their account: sites, events, live dashboards and their own GA4 connection. The demo
               workspace, the Measurement lab (each browser sees only its own lab events) and <code>/api/health</code> stay open.
             </p>
-            <Steps>
+            <ul className="list-disc space-y-1 pl-5">
               <li>
-                Generate a long random key, e.g. <code>openssl rand -base64 32</code>, and set it as{" "}
-                <code>SIGNALFLOW_ACCESS_KEY</code> on the server.
+                <strong>Sites.</strong> Add a site in <code>/account</code> to get its tracking ID (<code>sf_…</code>). The
+                collector only accepts registered IDs, and a site with a domain only accepts events from pages on that domain
+                and its subdomains.
               </li>
               <li>
-                Open <code>/access</code> and enter it. The browser gets an httpOnly cookie holding a hash of the key for 30 days;
-                the key itself is never stored in the browser. Attempts are limited to 10 a minute.
+                <strong>Isolation.</strong> Every read is scoped to the signed-in user&apos;s sites; asking for someone
+                else&apos;s site answers &ldquo;No such site&rdquo;.
               </li>
-            </Steps>
+              <li>
+                <strong>Passwords.</strong> At least 10 characters, stored as salted scrypt hashes. Sign-in is limited to 10
+                attempts per account and 30 per network every 15 minutes, counted in the database so the limit holds across
+                server instances.
+              </li>
+              <li>
+                <strong>Sessions.</strong> A random 256-bit token in an httpOnly, Secure, SameSite=Lax cookie for 30 days; the
+                database stores only its SHA-256 hash. Changing or resetting a password signs out other devices.
+              </li>
+              <li>
+                <strong>Cross-site requests.</strong> Every write checks that the request came from this site.
+              </li>
+              <li>
+                <strong>Stored Google credentials</strong> (GA4 refresh tokens, service-account keys) are encrypted with
+                AES-256-GCM using <code>AUTH_SECRET</code>, and read-only.
+              </li>
+              <li>
+                <strong>Deletion.</strong> Deleting a site deletes its events; deleting an account deletes its sites, events and
+                GA4 connection.
+              </li>
+            </ul>
             <p>
-              In production, with no key set, private data is locked for everyone. To publish a deployment&apos;s data on purpose
-              (a public demo), set <code>SIGNALFLOW_PUBLIC_READ=true</code>. In development (<code>next dev</code>) reads are open
-              unless a key is set.
-            </p>
-            <p>
-              One key unlocks every site on a deployment. To keep clients apart, give each client its own deployment and database
-              rather than sharing one key.
+              Optional: set <code>RESEND_API_KEY</code> and <code>EMAIL_FROM</code> to send password-reset emails, and{" "}
+              <code>GOOGLE_CLIENT_ID</code> / <code>GOOGLE_CLIENT_SECRET</code> for &ldquo;Continue with Google&rdquo; and
+              one-click GA4 connection. The Google client&apos;s authorised redirect URI is{" "}
+              <code>https://&lt;your-domain&gt;/api/auth/google/callback</code>; enable the Analytics Data API and Analytics Admin
+              API in its Google Cloud project.
             </p>
           </Section>
 
           <Section id="ga4" title="Connect Google Analytics 4">
             <p>
-              SignalFlow reads your property through Google&apos;s <strong>Analytics Data API</strong> as a{" "}
-              <strong>service account</strong>: a robot Google account that you give read-only access. It is free and takes
-              about five minutes.
+              Each user connects their own property from <strong>Account → Google Analytics 4</strong>. Access is read-only
+              and only that user sees the data. There are two ways:
             </p>
+            <ul className="list-disc space-y-1 pl-5">
+              <li>
+                <strong>Connect with Google</strong> (when the deployment has a Google OAuth client): approve read-only
+                Analytics access, then pick a property from the list.
+              </li>
+              <li>
+                <strong>Service-account key</strong>: works on any deployment, takes about five minutes.
+              </li>
+            </ul>
             <Steps>
               <li>
                 In the <strong>Google Cloud console</strong>, create or pick a project. Under APIs &amp; Services → Library,
@@ -243,11 +275,14 @@ signalflow.track("purchase", {}, ecommerce); // or POST it as "ecommerce" to /ap
                 <code>G-</code> measurement ID).
               </li>
               <li>
-                Set two environment variables, <code>GA4_PROPERTY_ID</code> and <code>GA4_SERVICE_ACCOUNT_JSON</code>, then
-                redeploy. In Vercel, paste the whole key file as the value of <code>GA4_SERVICE_ACCOUNT_JSON</code>. (If your host
-                can&apos;t store JSON, set <code>GA4_CLIENT_EMAIL</code> and <code>GA4_PRIVATE_KEY</code> instead of it.)
+                In SignalFlow, open <strong>Account → Use a service-account key</strong>, paste the property ID and the whole key
+                file, and press Connect. SignalFlow checks it can read the property, then stores the key encrypted.
               </li>
             </Steps>
+            <p>
+              The deployment owner can instead set <code>GA4_PROPERTY_ID</code> and <code>GA4_SERVICE_ACCOUNT_JSON</code> as
+              environment variables; they apply only to the account whose email is <code>SIGNALFLOW_OWNER_EMAIL</code>.
+            </p>
             <CodeBlock title=".env.local" code={`GA4_PROPERTY_ID=123456789\nGA4_SERVICE_ACCOUNT_JSON='{"type":"service_account","client_email":"…","private_key":"-----BEGIN PRIVATE KEY-----\\n…"}'`} />
             <p>
               Open <code>/analytics</code>: the badge changes from <strong>Sample data</strong> to your property ID. If Google
@@ -255,8 +290,8 @@ signalflow.track("purchase", {}, ecommerce); // or POST it as "ecommerce" to /ap
             </p>
             <p>
               Good to know: reports are cached for five minutes, and GA4 data can take a few hours to settle. A connected
-              property is private: <code>/analytics</code> shows it only to browsers with read access (see{" "}
-              <a href="#access" className="underline underline-offset-2">Access &amp; security</a>), and sample data to everyone
+              property is private: <code>/analytics</code> shows it only to the account that connected it (see{" "}
+              <a href="#access" className="underline underline-offset-2">Accounts &amp; security</a>), and sample data to everyone
               else. Some Google Workspace organisations block service account keys; if key creation is greyed out, use a personal
               Google Cloud project.
             </p>
@@ -274,7 +309,7 @@ signalflow.track("purchase", {}, ecommerce); // or POST it as "ecommerce" to /ap
               For local development, <code>TURSO_DATABASE_URL=file:local.db</code> works with no token.
             </p>
             <p>
-              <strong>Check it works.</strong> <code>/api/health</code> (and the <strong>Storage and access</strong> panel on{" "}
+              <strong>Check it works.</strong> <code>/api/health</code> (and the <strong>Storage and accounts</strong> panel on{" "}
               <code>/tracker</code>) reports whether the database is connected, its latency and the retention period. Each check
               writes a heartbeat and reads back the previous one, with the ID of the server instance that wrote it:
             </p>
@@ -311,10 +346,12 @@ signalflow.track("purchase", {}, ecommerce); // or POST it as "ecommerce" to /ap
                 </thead>
                 <tbody className="text-foreground [&_td]:px-4 [&_td]:py-2 [&_tr]:border-b [&_tr]:border-dashed [&_tr:last-child]:border-0">
                   <tr><td><code>TURSO_DATABASE_URL</code>, <code>TURSO_AUTH_TOKEN</code></td><td>Persistent event storage (required on Vercel)</td></tr>
-                  <tr><td><code>SIGNALFLOW_ACCESS_KEY</code></td><td>Reading events, live dashboards and GA4</td></tr>
-                  <tr><td><code>GA4_PROPERTY_ID</code>, <code>GA4_SERVICE_ACCOUNT_JSON</code></td><td>The Google Analytics dashboard</td></tr>
+                  <tr><td><code>AUTH_SECRET</code></td><td>Encrypting stored Google credentials (required; 32+ random characters)</td></tr>
+                  <tr><td><code>GOOGLE_CLIENT_ID</code>, <code>GOOGLE_CLIENT_SECRET</code></td><td>Optional; Google sign-in and one-click GA4 connection</td></tr>
+                  <tr><td><code>RESEND_API_KEY</code>, <code>EMAIL_FROM</code></td><td>Optional; password-reset emails</td></tr>
+                  <tr><td><code>SIGNALFLOW_OWNER_EMAIL</code></td><td>Optional; the owner&apos;s account, which may use the env GA4 property and claim legacy site IDs</td></tr>
+                  <tr><td><code>GA4_PROPERTY_ID</code>, <code>GA4_SERVICE_ACCOUNT_JSON</code></td><td>Optional; a GA4 property for the owner&apos;s account</td></tr>
                   <tr><td><code>EVENT_RETENTION_DAYS</code></td><td>Optional; default 180</td></tr>
-                  <tr><td><code>SIGNALFLOW_PUBLIC_READ</code></td><td>Optional; <code>true</code> makes all data public</td></tr>
                   <tr><td><code>NEXT_PUBLIC_SITE_URL</code></td><td>Optional; your custom domain, for social previews and the sitemap (Vercel fills in its own domain)</td></tr>
                 </tbody>
               </table>

@@ -1,4 +1,5 @@
-import { canRead, denied } from "@/lib/access";
+import { currentUser, signedOut } from "@/lib/auth/session";
+import { getSite } from "@/lib/auth/store";
 import { eventsForSite, storageKind } from "@/lib/event-store";
 import { aggregate, HISTORY_DAYS } from "@/lib/live/aggregate";
 import { isTemplateId, TEMPLATES } from "@/lib/templates";
@@ -11,10 +12,12 @@ const DAY = 86_400_000;
  * Same shape as the sample data, built from the tracker's events.
  */
 export async function GET(request: Request) {
-  if (!canRead(request)) return denied();
+  const user = await currentUser(request);
+  if (!user) return signedOut();
   const q = new URL(request.url).searchParams;
   const site = (q.get("site") ?? "").slice(0, 80);
   if (!site) return Response.json({ error: "`site` is required" }, { status: 400 });
+  if (!(await getSite(user.id, site))) return Response.json({ error: "No such site in your account." }, { status: 404 });
   const template = q.get("template");
   const t = TEMPLATES[isTemplateId(template) ? template : "ecommerce"];
   const days = [7, 30, 90].includes(Number(q.get("days"))) ? Number(q.get("days")) : 30;
