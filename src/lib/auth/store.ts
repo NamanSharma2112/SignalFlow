@@ -219,11 +219,11 @@ export async function getSite(ownerId: string, id: string) {
   return rs.rows[0] ? toSite(rs.rows[0]) : null;
 }
 
-/** For the collector: the site's allowed domain, or null if no such site. Cached briefly per instance. */
+/** For the collector: the site's allowed domain, or null if no such site. Cached for 15 s per instance. */
 const siteCache = new Map<string, { at: number; domain: string | null }>();
 export async function siteDomain(id: string) {
   const hit = siteCache.get(id);
-  if (hit && Date.now() - hit.at < 60_000) return hit.domain;
+  if (hit && Date.now() - hit.at < 15_000) return hit.domain;
   const rs = await (await db()).execute({ sql: "select domain from sites where id = ?", args: [id] });
   const domain = rs.rows[0] ? String(rs.rows[0].domain ?? "") : null;
   if (siteCache.size > 5_000) siteCache.clear();

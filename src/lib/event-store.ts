@@ -165,8 +165,15 @@ const INSTANCE = (globalThis as unknown as { __sfInstance?: string }).__sfInstan
 let inserts = 0;
 function purgeOld(client: Client) {
   const cutoff = Date.now() - retentionDays() * 86_400_000;
-  // Fire and forget: retention must never slow down or fail collection.
   client.execute({ sql: "delete from events where received_at < ?", args: [cutoff] }).catch(() => undefined);
+  // Stragglers for deleted sites: another server instance may have accepted a
+  // few events from its short-lived site cache after the site was deleted.
+  client
+    .execute({
+      sql: "delete from events where site like 'sf\\_%' escape '\\' and received_at < ? and site not in (select id from sites)",
+      args: [Date.now() - 60_000],
+    })
+    .catch(() => undefined);
 }
 
 export async function storeEvent(e: TrackedEvent) {
